@@ -1,0 +1,162 @@
+# Commands: `ds`
+
+`ds` is the single entry point for the donnix config. It manages two separate
+things with the same command:
+
+- the **user profile** — declared packages installed as one normal element per
+  package (`~/donnix/profile/hosts/<host>.nix`), and
+- the **system** — the NixOS flake at `~/donnix#<host>`.
+
+The default host is `DS_HOST`, then `--host`, then `hostname -s`. Each host has
+its own system config (`hosts/<host>/`) and its own profile manifest
+(`profile/hosts/<host>.nix`). There is no profile flake or profile lock.
+
+System commands only use `sudo` for activation. Everything that builds, and all
+profile commands, run as your user.
+
+`ds` lives at `~/donnix/scripts/ds`; the profile logic is in
+`~/donnix/scripts/ds_profile.py`. `ds` is symlinked to `~/.local/bin/ds`.
+`ds help`, `ds --help`, and `ds -h` all print usage.
+
+## Hosts
+
+| Option | Does |
+| --- | --- |
+| `--host HOST` | Target `HOST` instead of the local hostname |
+| `DS_HOST=HOST ds ...` | Same, via environment (takes precedence over `--host`) |
+| `--force` | Skip the local-host activation guard |
+
+Everything except `build` is guarded: `ds switch --host nixnix` on nixtop
+refuses with an error instead of activating the wrong machine. `ds build
+--host nixnix` is allowed, so one host can build the other. Profile commands
+(`sync`/`update`/`list`/`status`) with `--profile` also skip the guard, which is
+how the test-profile workflow runs cross-host. `--force` bypasses the guard
+everywhere and is meant for deliberate remote activation.
+
+Only the system lock (`~/donnix/flake.lock`) is shared by both hosts.
+`ds upgrade` moves it; profile packages have no lock.
+
+## Profile (no sudo)
+
+| Command | Does | Runs |
+| --- | --- | --- |
+| `ds`, `ds sync` | Install missing declared packages; prune managed extras per manifest | `nix profile add`, `nix profile remove` |
+| `ds sync --dry-run` | Resolve and report only; no profile write | `nix build --no-link` |
+| `ds sync --prune` | Force pruning of managed packages no longer declared | as `ds sync` |
+| `ds sync --no-prune` | Keep those installed as ad-hoc | as `ds sync` |
+| `ds sync --rebuild-state` | Discard `ds` state and rebuild it from the profile | `nix profile list` |
+| `ds update [TARGET...]` | Upgrade managed elements (default: all managed) | `nix profile upgrade` |
+| `ds update --dry-run` | Resolve targets and report store-path changes | `nix build --no-link` |
+| `ds list` | Declared vs installed elements, plus ad-hoc elements | `nix profile list --json`, `nix eval` |
+| `ds status` | Counts: declared, managed, missing, ad-hoc, legacy | `nix profile list --json`, `nix eval` |
+
+Each declared installable is its own profile element. Bare names use the
+manifest's `nixpkgs` prefix (`nixpkgs/nixos-unstable` for both hosts); a literal
+`nixpkgs#name` stays on the global registry (system 26.05).
+
+`--prune`/`--no-prune` override the manifest's `prune` value for one run.
+`--yes` is only needed when `prune` would remove every managed element because
+the manifest declares nothing.
+
+A legacy `<host>-env` or `don-env` element is migrated automatically on
+`sync`/`update`; `--dry-run` reports the migration instead. `ghc`,
+`herdr-core`, and other ad-hoc elements are never touched.
+
+## System (sudo only for activation)
+
+| Command | Does | Runs | sudo |
+| --- | --- | --- | --- |
+| `ds build` | Build the system, no activation | `nixos-rebuild build --flake ~/donnix#<host>` | no |
+| `ds dry` | Dry-build, then dry-activate | `nixos-rebuild dry-build`, then `dry-activate` | activation step only |
+| `ds test` | Activate temporarily; reverts on reboot | `nixos-rebuild test` | yes |
+| `ds switch` | Build and activate now | `nixos-rebuild switch` | yes |
+| `ds boot` | Build and set the next boot default | `nixos-rebuild boot` | yes |
+
+`--profile` is rejected for every system command; it only means something for
+`sync`/`update`/`list`/`status`.
+
+## Whole config
+
+| Command | Does | Runs |
+| --- | --- | --- |
+| `ds upgrade` | Update the system lock, build, update the profile, switch | see order below |
+| `ds status` | Current system generation and profile counts | `nixos-version`, `nixos-rebuild list-generations`, `ds_profile.py status` |
+
+### `ds upgrade` order
+
+1. `nix flake update` in `~/donnix` (system lock).
+2. `nixos-rebuild build --flake ~/donnix#<host>` — **before** touching the
+   profile or activating.
+3. `ds update` — upgrade every managed profile element.
+4. `nixos-rebuild switch --flake ~/donnix#<host>`.
+
+Because the system is built before anything is activated, a failed build leaves
+the running system untouched. The switch only happens after the profile update,
+so a failed update aborts before activation. The profile stays at its previous
+generation and `ds rollback profile` (or `nix profile rollback`) restores it.
+
+## Rollback
+
+| Command | Does | Runs |
+| --- | --- | --- |
+| `ds rollback system` | Roll back the system generation | `nixos-rebuild switch --rollback` |
+| `ds rollback profile` | Roll back the entire user profile | `nix profile rollback` |
+
+Both prompt for confirmation; `--yes`/`-y` skips it, and non-interactive runs
+without `--yes` refuse rather than assume an answer.
+
+> [!WARNING]
+> **System rollback** only affects the system generation — it does not touch
+> the profile.
+>
+> **Profile rollback is whole-profile.** It reverts every profile element,
+> including ad-hoc additions and removals made after that generation. Nothing
+> is deleted from the store, so you can roll forward again by re-running the
+> command that changed things.
+
+Both rollback commands are local-only; use `--force` to run them for another
+host deliberately.
+
+## Notes and warnings
+
+### nixpkgs is pinned for the system only
+
+Both hosts share `~/donnix/flake.lock`, which pins nixpkgs to a commit. `ds
+upgrade` updates it; `ds update` does not. Profile packages are independent:
+bare names use the rolling `nixpkgs/nixos-unstable` prefix, and `ds update`
+moves them.
+
+### Untracked files are invisible to the system flake
+
+The system flake is a path flake: Nix only sees files tracked by git. A new
+module that was never `git add`ed silently does not exist, so a rebuild looks
+successful but changes nothing. `ds build`, `ds dry`, `ds test`, `ds switch`,
+`ds boot`, and `ds upgrade` warn when `~/donnix` has untracked files:
+
+```bash
+git -C ~/donnix add -A
+```
+
+Profile manifests are read directly with `nix eval --file`, so this does not
+apply to `ds sync`/`update`/`list`.
+
+### Ad-hoc elements
+
+`nix profile add` elements outside the declared set are reported by `ds list`
+and are never removed or upgraded. To promote one, add the exact ref to the
+manifest, remove the ad-hoc element, then run `ds sync` — otherwise sync aborts
+with the pre-add conflict message instead of silently creating a `name-1`.
+
+## Legacy aliases
+
+The old flag-only interface still works:
+
+| Alias | Equivalent |
+| --- | --- |
+| `ds --update [TARGET...]` | `ds update [TARGET...]` |
+| `ds --dry-run` | `ds sync --dry-run` |
+| `ds --list` | `ds list` |
+| `ds --profile PATH` | as an option on `sync`/`update`/`list`/`status` only |
+
+See also: [PROFILE.md](PROFILE.md) for the manifest and state workflow, and
+[MIGRATION.md](MIGRATION.md) for the raw `nixos-rebuild` reference.

@@ -1,0 +1,322 @@
+#!/usr/bin/env bash
+# ds — manage the donnix system and declared user-profile packages.
+set -euo pipefail
+
+DONNIX_DIR=${DONNIX_DIR:-$HOME/donnix}
+PROFILE_PATH=${DONNIX_PROFILE:-$HOME/.local/state/nix/profiles/profile}
+SCRIPT_PATH=$(readlink -f "${BASH_SOURCE[0]}")
+SCRIPT_DIR=$(dirname "$SCRIPT_PATH")
+
+cmd=sync
+dry_run=0
+yes=0
+host_opt=
+force=0
+prune_flag=
+rebuild_state=0
+update_targets=()
+profile_flag=()
+rollback_target=
+
+die() { printf 'ds: error: %s\n' "$*" >&2; exit 1; }
+say() { printf 'ds: %s\n' "$*" >&2; }
+
+require_local() {
+    local local_host
+    local_host=$(hostname -s)
+    [[ $HOST == "$local_host" ]] && return 0
+    ((force)) && return 0
+    if ((profile_cmd)) && ((${#profile_flag[@]} > 0)); then
+        return 0
+    fi
+    die "$cmd for host '$HOST' must run on '$local_host' (or pass --force)"
+}
+
+usage() {
+    cat <<'EOF'
+usage: ds [COMMAND] [OPTIONS]
+
+Profile (no sudo). One normal profile element per declared package:
+  ds, ds sync           install missing declared packages, prune managed extras
+  ds sync --dry-run     resolve and report what would change; no profile write
+  ds sync --prune       force pruning of managed packages no longer declared
+  ds sync --no-prune    keep undeclared managed packages installed as ad-hoc
+  ds sync --rebuild-state
+                        discard ds state and rebuild it from the profile
+  ds update [TARGET...] upgrade managed elements (default: all managed)
+  ds list               declared vs installed elements, plus ad-hoc elements
+  ds status             system generation + profile counts
+
+System (sudo only for activation):
+  ds build              build the system flake, no activation
+  ds dry                dry-build + dry-activate
+  ds test               activate temporarily; reverts on reboot
+  ds switch             build and activate now
+  ds boot               build and set next boot default
+
+Whole config:
+  ds upgrade            update system lock, build, update profile, switch
+  ds rollback system    roll back the system generation
+  ds rollback profile   roll back the entire user profile
+
+Options:
+  --host HOST           target host (default: DS_HOST or `hostname -s`)
+  --profile PATH        profile commands only; alternate profile for testing
+  --force               skip the local-host guard (dangerous)
+  --yes, -y             skip confirmation (sync prune-all, rollback)
+
+Declared packages live in ~/donnix/profile/hosts/<host>.nix. Bare names use
+nixpkgs/nixos-unstable; a literal nixpkgs#name stays on the system registry.
+Ad-hoc `nix profile add` elements are never touched. A legacy `<host>-env` or
+`don-env` element is migrated automatically on sync/update.
+
+Legacy: ds --update [TARGET...], ds --dry-run, ds --list, ds --profile PATH
+EOF
+}
+
+confirm() {
+    if ((yes)); then return 0; fi
+    [[ -t 0 ]] || die "refusing to prompt non-interactively; pass --yes"
+    local answer
+    read -r -p "$1 [y/N] " answer
+    case $answer in
+        y|Y|yes|YES) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# Pull global options out from anywhere.
+args=()
+while (($#)); do
+    case $1 in
+        --profile)
+            (($# >= 2)) || die "--profile needs a path"
+            profile_flag=(--profile "$2")
+            PROFILE_PATH=$2
+            shift 2
+            ;;
+        --host)
+            (($# >= 2)) || die "--host needs a host name"
+            host_opt=$2
+            shift 2
+            ;;
+        --force) force=1; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) args+=("$1"); shift ;;
+    esac
+done
+set -- "${args[@]}"
+
+if (($# == 0)); then
+    cmd=sync
+else
+    case $1 in
+        sync|update|list|build|dry|test|switch|boot|upgrade|status|rollback)
+            cmd=$1; shift ;;
+        help)
+            usage; exit 0 ;;
+        --update)
+            cmd=update; shift ;;
+        --dry-run)
+            cmd=sync; dry_run=1; shift ;;
+        --list)
+            cmd=list; shift ;;
+        *)
+            die "unknown command or option: $1 (try --help)" ;;
+    esac
+fi
+
+case $cmd in
+    sync)
+        while (($#)); do
+            case $1 in
+                --dry-run|-n) dry_run=1; shift ;;
+                --prune) prune_flag=--prune; shift ;;
+                --no-prune) prune_flag=--no-prune; shift ;;
+                --rebuild-state) rebuild_state=1; shift ;;
+                --yes|-y) yes=1; shift ;;
+                *) die "unexpected argument for sync: $1" ;;
+            esac
+        done
+        ;;
+    update)
+        while (($#)); do
+            case $1 in
+                --dry-run|-n) dry_run=1; shift ;;
+                -*) die "unexpected option for update: $1" ;;
+                *) update_targets+=("$1"); shift ;;
+            esac
+        done
+        ;;
+    list)
+        (($# == 0)) || die "list takes no arguments"
+        ;;
+    build|dry|test|switch|boot|upgrade|status)
+        (($# == 0)) || die "$cmd takes no arguments"
+        ;;
+    rollback)
+        (($# >= 1)) || die "usage: ds rollback system|profile [--yes]"
+        rollback_target=$1
+        shift
+        case $rollback_target in
+            system|profile) ;;
+            *) die "rollback target must be system or profile" ;;
+        esac
+        while (($#)); do
+            case $1 in
+                --yes|-y) yes=1; shift ;;
+                *) die "unexpected argument for rollback: $1" ;;
+            esac
+        done
+        ;;
+esac
+
+profile_cmd=0
+case $cmd in
+    sync|update|list|status) profile_cmd=1 ;;
+    *) ((${#profile_flag[@]} == 0)) || die "--profile only applies to sync/update/list/status" ;;
+esac
+
+HOST=${DS_HOST:-${host_opt:-$(hostname -s)}}
+MANIFEST="$DONNIX_DIR/profile/hosts/$HOST.nix"
+SYSTEM_FLAKE="$DONNIX_DIR#$HOST"
+
+command -v python3 >/dev/null || die "python3 not found in PATH"
+
+ds_profile() {
+    python3 "$SCRIPT_DIR/ds_profile.py" "$@"
+}
+
+warn_pinned() {
+    local file=$1 label=$2
+    if grep -qE 'nixpkgs(-unstable)?\.url = "github:NixOS/nixpkgs/[0-9a-f]{40}"' "$file" 2>/dev/null; then
+        say "note: $label nixpkgs is pinned to a commit; edit $file to use a rolling branch for upgrades"
+    fi
+}
+
+warn_untracked() {
+    if git -C "$DONNIX_DIR" rev-parse --git-dir >/dev/null 2>&1; then
+        if [[ -n $(git -C "$DONNIX_DIR" ls-files --others --exclude-standard) ]]; then
+            say "warning: untracked files in $DONNIX_DIR are invisible to the flake; run: git -C $DONNIX_DIR add -A"
+        fi
+    fi
+}
+
+require_manifest() {
+    [[ -f $MANIFEST ]] || die "no manifest at $MANIFEST"
+}
+
+sync_profile() {
+    require_manifest
+    local flags=(sync --host "$HOST" --manifest "$MANIFEST" --profile "$PROFILE_PATH")
+    ((dry_run)) && flags+=(--dry-run)
+    [[ -n $prune_flag ]] && flags+=("$prune_flag")
+    ((rebuild_state)) && flags+=(--rebuild-state)
+    ((yes)) && flags+=(--yes)
+    ds_profile "${flags[@]}"
+}
+
+update_profile() {
+    require_manifest
+    local flags=(update --host "$HOST" --manifest "$MANIFEST" --profile "$PROFILE_PATH")
+    ((dry_run)) && flags+=(--dry-run)
+    ds_profile "${flags[@]}" "${update_targets[@]}"
+}
+
+list_profile() {
+    require_manifest
+    ds_profile list --host "$HOST" --manifest "$MANIFEST" --profile "$PROFILE_PATH"
+}
+
+build_system() {
+    [[ -f $DONNIX_DIR/flake.nix ]] || die "no flake at $DONNIX_DIR"
+    warn_untracked
+    say "building $SYSTEM_FLAKE"
+    (cd "$DONNIX_DIR" && nixos-rebuild build --flake "$SYSTEM_FLAKE")
+}
+
+dry_system() {
+    [[ -f $DONNIX_DIR/flake.nix ]] || die "no flake at $DONNIX_DIR"
+    warn_untracked
+    say "dry-building $SYSTEM_FLAKE"
+    (cd "$DONNIX_DIR" && nixos-rebuild dry-build --flake "$SYSTEM_FLAKE")
+    say "dry-activating $SYSTEM_FLAKE"
+    (cd "$DONNIX_DIR" && nixos-rebuild dry-activate --flake "$SYSTEM_FLAKE" --sudo)
+}
+
+switch_system() {
+    local action=$1
+    [[ -f $DONNIX_DIR/flake.nix ]] || die "no flake at $DONNIX_DIR"
+    warn_untracked
+    say "$action $SYSTEM_FLAKE"
+    (cd "$DONNIX_DIR" && nixos-rebuild "$action" --flake "$SYSTEM_FLAKE" --sudo)
+}
+
+upgrade_all() {
+    [[ -f $DONNIX_DIR/flake.nix ]] || die "no flake at $DONNIX_DIR"
+    require_manifest
+    warn_untracked
+
+    say "updating system flake"
+    (cd "$DONNIX_DIR" && nix flake update) >&2
+    warn_pinned "$DONNIX_DIR/flake.nix" "system"
+
+    say "building system before activation"
+    (cd "$DONNIX_DIR" && nixos-rebuild build --flake "$SYSTEM_FLAKE")
+
+    say "updating declared profile packages"
+    update_profile
+
+    say "switching system"
+    (cd "$DONNIX_DIR" && nixos-rebuild switch --flake "$SYSTEM_FLAKE" --sudo)
+}
+
+status() {
+    printf 'NixOS: %s\n' "$(nixos-version)"
+    printf 'Current system: %s\n' "$(readlink -f /run/current-system)"
+    printf 'Recent generations:\n'
+    nixos-rebuild list-generations | head -n 4 | sed 's/^/  /'
+    printf '\n'
+    list_profile_status
+}
+
+list_profile_status() {
+    require_manifest
+    ds_profile status --host "$HOST" --manifest "$MANIFEST" --profile "$PROFILE_PATH"
+}
+
+rollback_system() {
+    printf 'Recent generations:\n'
+    nixos-rebuild list-generations | head -n 4 | sed 's/^/  /'
+    confirm "Roll back the system to the previous generation?" ||
+        { say "cancelled"; return 0; }
+    nixos-rebuild switch --rollback --sudo
+}
+
+rollback_profile() {
+    printf 'Recent profile history:\n'
+    nix profile history | head -n 10 | sed 's/^/  /'
+    confirm "Roll back the entire user profile? This also reverts ad-hoc changes." ||
+        { say "cancelled"; return 0; }
+    nix profile rollback
+}
+
+case $cmd in
+    sync) require_local; sync_profile ;;
+    update) require_local; update_profile ;;
+    list) require_local; list_profile ;;
+    build) build_system ;;
+    dry) require_local; dry_system ;;
+    test) require_local; switch_system test ;;
+    switch) require_local; switch_system switch ;;
+    boot) require_local; switch_system boot ;;
+    upgrade) require_local; upgrade_all ;;
+    status) require_local; status ;;
+    rollback)
+        require_local
+        case $rollback_target in
+            system) rollback_system ;;
+            profile) rollback_profile ;;
+        esac
+        ;;
+esac
