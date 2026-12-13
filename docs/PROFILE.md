@@ -29,13 +29,13 @@ flake: no `flake.nix`, no lock, no `git add` requirement.
 
 ```nix
 {
-  nixpkgs = "nixpkgs/nixos-unstable";  # prefix for bare names
-  allowUnfree = true;                  # sets NIXPKGS_ALLOW_UNFREE=1
-  prune = false;                       # remove managed packages no longer declared
+  nixpkgs = "nixpkgs/nixpkgs-unstable";  # prefix for bare names
+  allowUnfree = true;                    # sets NIXPKGS_ALLOW_UNFREE=1
+  prune = false;                         # remove managed packages no longer declared
 
   packages = [
     "helix"                       # bare -> <nixpkgs>#helix
-    "nixpkgs#jq"                  # literal: global registry (system 26.05)
+    "nixpkgs#jq"                  # literal: global registry (check nix registry list)
     "github:amaanq/helium-flake#default"
     "path:/home/don/Projects/gyro4u#gyro4u"
     "git+file:///home/don/Projects/kineticwe?ref=kineticwe-2.0&shallow=1#xdg-desktop-portal-kwe"
@@ -44,7 +44,7 @@ flake: no `flake.nix`, no lock, no `git add` requirement.
 ```
 
 A manifest may also be a bare list; then the defaults apply
-(`nixpkgs = "nixpkgs/nixos-unstable"`, `allowUnfree = false`,
+(`nixpkgs = "nixpkgs/nixpkgs-unstable"`, `allowUnfree = false`,
 `prune = false`).
 
 ### Expansion rules
@@ -59,10 +59,13 @@ A manifest may also be a bare list; then the defaults apply
 ### Registry caveat
 
 Bare names deliberately use the explicit prefix
-`nixpkgs/nixos-unstable#<name>` and bypass the global registry. A literal
-`nixpkgs#<name>` is left alone and resolves through the registry, which on this
-system is **26.05** (`nix registry list | grep nixpkgs`). The two forms
-therefore install different nixpkgs versions; use whichever you mean.
+`nixpkgs/nixpkgs-unstable#<name>` and bypass the global registry. A literal
+`nixpkgs#<name>` is left alone and follows the registry. At the time of
+writing `flake:nixpkgs` maps to nixpkgs-unstable (`nix registry list | grep
+nixpkgs`); a flake-based system also pins `nixpkgs` in the system registry to
+the system's 26.05 source. The forms therefore install different nixpkgs
+versions; use an explicit ref such as `nixpkgs/nixos-26.05#<name>` when you
+mean a system-release package.
 
 ## Element names and adoption
 
@@ -92,6 +95,10 @@ element 'foo' already exists with different store paths; remove it or declare th
 `ds` never creates a silent `foo-1`. Remove the conflicting element with
 `nix profile remove <element>` or declare the exact ref that is installed.
 
+Elements adopted from dcli may keep `originalUrl = flake:nixpkgs` (dcli used
+bare `nixpkgs#` refs). That is expected: adoption matches the resolved store
+paths, so the element keeps its original URL and is not reinstalled.
+
 ## State
 
 `ds` records what it manages in
@@ -109,9 +116,9 @@ element 'foo' already exists with different store paths; remove it or declare th
   "manifestPath": "/home/don/donnix/profile/hosts/nixtop.nix",
   "updatedAt": "2026-12-12T22:00:00+00:00",
   "managed": {
-    "nixpkgs/nixos-unstable#helix": {
+    "nixpkgs/nixpkgs-unstable#helix": {
       "element": "helix",
-      "originalUrl": "flake:nixpkgs/nixos-unstable",
+      "originalUrl": "flake:nixpkgs/nixpkgs-unstable",
       "attrPath": "legacyPackages.x86_64-linux.helix",
       "priority": 5,
       "storePaths": ["/nix/store/...-helix-25.05"]
@@ -183,8 +190,11 @@ upgraded.
   touching the profile.
 - Refs pinned with `?rev=` are skipped by Nix; `ds` warns instead of pretending
   they moved.
-- Local `path:` projects are re-resolved, so `ds update` picks up edits in
-  `gyro4u`, `kwepaperpicker`, `umbriel-settings`, and `kineticwe`.
+- Local `path:` projects are re-resolved, so `ds update` picks up their
+  working-tree edits.
+- `path:` refs copy the working tree on each update, including uncommitted
+  edits. `git+file://` refs use the committed tree at the ref, so uncommitted
+  edits are ignored; a ref pinned with `?rev=` does not move.
 - After upgrading, `ds` refreshes the state's store paths.
 
 ## Automatic migration
@@ -200,8 +210,7 @@ compatibility alias `don-env`) is migrated automatically on `ds sync` and
    returns.
 4. Otherwise `ds` removes the legacy element(s), adds all declarations in one
    `nix profile add`, maps the new elements by store path/name, and writes
-   fresh state. `ghc`, `herdr-core`, and any other ad-hoc element are left
-   alone.
+   fresh state. `ghc` and any other ad-hoc element are left alone.
 
 If the add fails after the legacy removal, `ds` prints the rollback command:
 
@@ -236,8 +245,7 @@ nix profile add nixpkgs#somepkg        # ad-hoc; ds leaves it alone
 - **Test safely.** `ds --profile /tmp/test-profile ...` uses that path and a
   hashed state file. Combined with `--host`, the local-host guard is skipped
   for profile commands.
-- **nixnix is a placeholder.** `profile/hosts/nixnix.nix` evaluates, but the
-  nixnix system cannot until `hosts/nixnix/hardware-configuration.nix` is
-  replaced. Its manifest still has TODOs — see
-  [../hosts/nixnix/README.md](../hosts/nixnix/README.md). It uses
-  `prune = true`.
+- **nixnix is live.** `hosts/nixnix/hardware-configuration.nix` is the real
+  file copied from `/etc/nixos`, and `profile/hosts/nixnix.nix` declares 46
+  packages with `prune = true`. See
+  [../hosts/nixnix/README.md](../hosts/nixnix/README.md).

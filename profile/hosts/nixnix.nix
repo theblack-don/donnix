@@ -2,7 +2,7 @@
 # `nix profile` element. Bare names mean "${nixpkgs}#<name>".
 # Derived from ~/.config/dcli/hosts/nixnix.nix; see hosts/nixnix/README.md.
 {
-  nixpkgs = "nixpkgs/nixos-unstable";
+  nixpkgs = "nixpkgs/nixpkgs-unstable";
   allowUnfree = true;
   prune = true;           # dcli nixnix had auto_prune = true
 
@@ -23,16 +23,21 @@
     "nixd"
     "zoxide"
     "mpv"
+    "celluloid"
     "herdr"
-    "herdr-desktop"
+    "herdr-core"
+    "jq"
+    "vesktop"
     "nix-output-monitor"
+    "herdr-desktop"
     "xdg-desktop-portal-gtk"
     "opencode"
     "chromium"
     "ffmpeg"
+    "mangohud"
+    "goverlay"
     "noctalia"
     "xdg-desktop-portal-umbriel"
-    "jq"
 
     # upstream flakes
     "github:amaanq/helium-flake#default"
@@ -40,22 +45,18 @@
     "github:linuxgamerlife/lgl-papercutter#default"
     "github:linuxgamerlife/lgl-emoji-picker#default"
     "github:linuxgamerlife/lgl-scheduler-manager#default"
+    "github:linuxgamerlife/lgl-luciole#default"
+    "github:linuxgamerlife/lgl-text-editor#default"
+    "github:NousResearch/hermes-agent#minimal"
 
     # local projects
-    "path:/home/don/Projects/kwepaperpicker/nix#quickshell"
-    "path:/home/don/Projects/kwepaperpicker/nix#kwepaperpicker"
-    "path:/home/don/Projects/gyro4u#gyro4u"
+    "path:/home/don/Projects/kwepaperpicker#quickshell"
+    "path:/home/don/Projects/kwepaperpicker#kwepaperpicker"
+    "git+file:///home/don/Projects/gyro4u#gyro4u"
     "path:/home/don/Projects/umbriel-settings#umbriel-settings"
+    "git+file:///home/don/Projects/dcli-bootc#default"
+    "git+file:///home/don/Projects/kwelix#default"
     "git+file:///home/don/Projects/kineticwe?ref=kineticwe-2.0&shallow=1#xdg-desktop-portal-kwe"
-
-    # TODO(nixnix): resolve these from `nix profile list` on nixnix.
-    # firebot
-    # kwelix
-    # minimal
-
-    # TODO(nixnix): lgl-text-editor is omitted (GitHub repo 404).
-    # "github:linuxgamerlife/lgl-text-editor#default"
-
-    # Dropped: dcli-bootc (COPR RPM only, not in nixpkgs).
+    "path:/home/don/Projects/firebot-nix#firebot"
   ];
 }

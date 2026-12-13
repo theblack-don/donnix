@@ -1,5 +1,11 @@
-{ pkgs, ... }:
+{ config, inputs, pkgs, ... }:
 
+let
+  unstablePkgs = import inputs.nixpkgs-unstable.outPath {
+    system = pkgs.stdenv.hostPlatform.system;
+    config = pkgs.config // { allowUnfree = true; };
+  };
+in
 {
   imports = [
     ./hardware-configuration.nix
@@ -17,12 +23,53 @@
   # Use latest kernel.
   boot.kernelPackages = pkgs.linuxPackages_latest;
 
-  # TODO: confirm CPU; uncomment if AMD:
-  # boot.kernelModules = [ "kvm-amd" ];
+  # Intel VT-x needs firmware support; load kvm-intel explicitly (installer omitted it).
+  # uhid backs gyro4u's virtual DualSense.
+  boot.kernelModules = [ "kvm-intel" "uhid" ];
+
+  # /dev/uinput for virtual gamepad/keyboard/mouse output.
+  hardware.uinput.enable = true;
+
+  # /dev/uhid for gyro4u's virtual DualSense; uaccess grants the active user.
+  services.udev.packages = [
+    (pkgs.writeTextDir "etc/udev/rules.d/70-gyro4u-uhid.rules"
+      "KERNEL==\"uhid\", SUBSYSTEM==\"misc\", MODE=\"0660\", GROUP=\"input\", TAG+=\"uaccess\"\n")
+  ];
+
+  # NVIDIA RTX 4070; 615+ requires open kernel modules.
+  services.xserver.videoDrivers = [ "nvidia" ];
+  hardware.nvidia = {
+    open = true;
+    modesetting.enable = true;
+    # Latest available; hashes from nixpkgs master's production branch.
+    package = config.boot.kernelPackages.nvidiaPackages.mkDriver {
+      version = "620.85.02";
+      sha256_64bit = "sha256-fk2KHmkMo9S5vVZQ0ZRQuGTvlw600Kizp038uEOV5TQ=";
+      sha256_aarch64 = "sha256-h30YwEDEoCJG7wpY3zQ9xgajWTrbn8NCvEnm/Tb4vfI=";
+      openSha256 = "sha256-pMAfJikevW482raBJdRBfqMwP9tJemA2znTVJRumPCo=";
+      settingsSha256 = "sha256-FNI2CPrH4Bwde4lHH4jiR8veuZLkz9mzJqnYfRRkMws=";
+      persistencedSha256 = "sha256-VpnStvOPKS7teaUY3enObBuDSaS4F1p71ZyXBV8T8as=";
+    };
+  };
+
+  # Steam with Millennium theming, from the pinned unstable nixpkgs.
+  programs.steam = {
+    enable = true;
+    package = unstablePkgs.steamWithMillennium.override {
+      extraPreBwrapCmds = "if test -n $LD_PRELOAD; then export LD_PRELOAD=${unstablePkgs.gcc.cc.lib}/lib/libstdc++.so.6:$LD_PRELOAD; else export LD_PRELOAD=${unstablePkgs.gcc.cc.lib}/lib/libstdc++.so.6; fi";
+    };
+  };
+
+  # Dux Modular Shell — installed only, no autostart.
+  programs.dms-shell = {
+    enable = true;
+    systemd.enable = false;
+    package = inputs.dms.packages.${pkgs.system}.default;
+  };
 
   networking.hostName = "nixnix";
 
-  time.timeZone = "America/New_York"; # TODO: verify on nixnix
+  time.timeZone = "America/New_York";
 
   i18n.defaultLocale = "en_US.UTF-8";
   i18n.extraLocaleSettings = {
@@ -48,5 +95,5 @@
 
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
 
-  system.stateVersion = "26.05"; # TODO: verify on nixnix
+  system.stateVersion = "26.05";
 }

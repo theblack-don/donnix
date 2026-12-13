@@ -1,12 +1,12 @@
 # Historical reference only. `ds` does not read this file.
 #
-# This records what dcli's nixnix.nix installed imperatively. Declared profile
-# packages now live in profile/hosts/nixnix.nix, one element per package; check
-# the declarative list against this one. A literal `nixpkgs#` resolves through
-# the global registry (the system 26.05 nixpkgs), not nixos-unstable.
+# Declared profile packages live in profile/hosts/nixnix.nix (46 entries,
+# prune = true). Bare names there use nixpkgs/nixpkgs-unstable; a literal
+# nixpkgs# resolves through the global registry (check `nix registry list`).
 #
-# Derived from ~/.config/dcli/hosts/nixnix.nix.
+# Derived from ~/.config/dcli/hosts/nixnix.nix plus the dcli module additions.
 
+# nixpkgs
 nixpkgs#helix
 nixpkgs#ghostty
 nixpkgs#kitty
@@ -22,14 +22,21 @@ nixpkgs#nil
 nixpkgs#nixd
 nixpkgs#zoxide
 nixpkgs#mpv
+nixpkgs#celluloid
 nixpkgs#herdr
-nixpkgs#herdr-desktop
+nixpkgs#herdr-core
+nixpkgs#jq
+nixpkgs#vesktop
 nixpkgs#nix-output-monitor
+nixpkgs#herdr-desktop
 nixpkgs#xdg-desktop-portal-gtk
 nixpkgs#opencode
 nixpkgs#chromium
 nixpkgs#ffmpeg
-nixpkgs#jq
+nixpkgs#mangohud
+nixpkgs#goverlay
+nixpkgs#noctalia
+nixpkgs#xdg-desktop-portal-umbriel
 
 # Upstream flakes instead of nixpkgs.
 github:amaanq/helium-flake#default
@@ -37,25 +44,16 @@ github:mroboff/vm-curator#default
 github:linuxgamerlife/lgl-papercutter#default
 github:linuxgamerlife/lgl-emoji-picker#default
 github:linuxgamerlife/lgl-scheduler-manager#default
-
-# Local wrapper adds Qt Multimedia to quickshell.
-path:/home/don/Projects/kwepaperpicker/nix#quickshell
-path:/home/don/Projects/kwepaperpicker/nix#kwepaperpicker
+github:linuxgamerlife/lgl-luciole#default
+github:linuxgamerlife/lgl-text-editor#default
+github:NousResearch/hermes-agent#minimal
 
 # Local project flakes.
-git+file:///home/don/Projects/gyro4u
-path:/home/don/Projects/umbriel-settings
-
-# Declared by dcli modules rather than the host file.
-nixpkgs#noctalia
-nixpkgs#xdg-desktop-portal-umbriel
+path:/home/don/Projects/kwepaperpicker#quickshell
+path:/home/don/Projects/kwepaperpicker#kwepaperpicker
+git+file:///home/don/Projects/gyro4u#gyro4u
+path:/home/don/Projects/umbriel-settings#umbriel-settings
+git+file:///home/don/Projects/dcli-bootc#default
+git+file:///home/don/Projects/kwelix#default
 git+file:///home/don/Projects/kineticwe?ref=kineticwe-2.0&shallow=1#xdg-desktop-portal-kwe
-
-# Not in nixpkgs under these names; resolve on nixnix with `nix profile list`.
-# TODO(resolve on nixnix): firebot
-# TODO(resolve on nixnix): kwelix
-# TODO(resolve on nixnix): minimal
-
-# Dropped: dcli-bootc (COPR RPM only, not in nixpkgs).
-# Omitted: lgl-text-editor (GitHub repo 404).
-# Not on nixnix: lgl-luciole, tuios, bibata-cursors.
+path:/home/don/Projects/firebot-nix#firebot

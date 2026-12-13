@@ -47,8 +47,8 @@ must complete without eval errors.
   ```
 
   `--override-input` is per-invocation; it does not rewrite `flake.lock`.
-- `nixpkgs-unstable` is imported only for the scx-loader module/package. The
-  pinned `outPath` import in `modules/desktop.nix` is intentional.
+- `nixpkgs-unstable` supplies the scx-loader module/package and the
+  Steam/Millennium package. The pinned `outPath` imports are intentional.
 
 ## Phase 2 — switch
 
@@ -85,12 +85,12 @@ Run the dry run first, then the real migration:
 `ds` resolves every declared installable first (a build failure changes
 nothing), removes the legacy element(s), adds all declarations in one
 `nix profile add`, and writes state mapping each declaration to its element.
-`ghc`, `herdr-core`, and other ad-hoc elements are untouched.
+`ghc` and other ad-hoc elements are untouched.
 
 The expected element set is exactly the manifest at
 `profile/hosts/nixtop.nix`: 37 elements at the time of writing, plus the
-pre-existing ad-hoc `ghc` and `herdr-core`. On nixnix the set is
-`profile/hosts/nixnix.nix` (prune on, TODOs unresolved); see
+pre-existing ad-hoc `ghc`. On nixnix the set is 46 elements from
+`profile/hosts/nixnix.nix` (prune on); see
 [../hosts/nixnix/README.md](../hosts/nixnix/README.md).
 
 If the add fails after the legacy removal, restore the previous generation:
@@ -102,16 +102,71 @@ nix profile rollback --profile ~/.local/state/nix/profiles/profile
 `ds update` detects legacy elements too, so a plain `ds sync` is enough. See
 [PROFILE.md](PROFILE.md#automatic-migration).
 
-## Adding nixnix (placeholder)
+## nixtop prefix change (nixpkgs-unstable)
 
-`hosts/nixnix/` is a scaffold, not a working host. Its
-`hardware-configuration.nix` throws on purpose, so `nixnix` cannot be evaluated
-or switched — `nix flake check` and `ds --host nixnix build` fail until it is
-replaced with the real file from `nixnix:/etc/nixos/hardware-configuration.nix`.
+The nixtop manifest's bare-name prefix changed from
+`nixpkgs/nixos-unstable` to `nixpkgs/nixpkgs-unstable`. Managed elements
+installed under the old prefix still have
+`originalUrl = flake:nixpkgs/nixos-unstable`, which no longer matches the
+manifest. Reconcile once:
 
-The rest of the setup is a checklist: [../hosts/nixnix/README.md](../hosts/nixnix/README.md).
-From nixtop you can still run `ds --host nixnix build` after checkout; switch
-commands must run on nixnix (or pass `--force`).
+```bash
+# 1. List elements still pointing at the old prefix.
+nix profile list --json \
+  | jq -r '.elements | to_entries[]
+      | select(.value.originalUrl == "flake:nixpkgs/nixos-unstable") | .key'
+
+# 2. Remove only those elements (pass the names from step 1).
+nix profile remove <element>...
+
+# 3. Move the remaining managed elements.
+nix profile upgrade --all
+
+# 4. Dry-run, inspect, then sync.
+~/donnix/scripts/ds sync --dry-run
+~/donnix/scripts/ds sync
+```
+
+`nix profile upgrade --all` re-resolves git inputs too, so upstream flakes
+(`lgl-*`, helium, vm-curator) can move. If anything is wrong,
+`nix profile rollback` (or `ds rollback profile`) restores the whole profile.
+
+## nixnix cutover
+
+`hosts/nixnix/` is live. `hardware-configuration.nix` is a verbatim copy of
+`/etc/nixos/hardware-configuration.nix` (UUIDs unchanged; do not regenerate),
+and `configuration.nix` ports the dcli module: Intel `kvm-intel`, uinput,
+NVIDIA 620.85.02 open kernel modules, Steam with Millennium from
+`nixpkgs-unstable`, and DMS from `github:duxlabs-dev/dux-shell/stable` with
+systemd autostart disabled. Shared modules cover the rest.
+
+Build and inspect on nixnix first:
+
+```bash
+cd ~/donnix
+git add -A        # the path flake only sees tracked files
+ds build
+nix store diff-closures /run/current-system ./result
+```
+
+Then switch and sync the profile:
+
+```bash
+ds switch
+ds sync --dry-run
+ds sync
+ds list
+```
+
+From nixtop, only the build is allowed: `ds --host nixnix build`. Switch and
+profile commands must run on nixnix (or pass `--force` deliberately).
+
+nixnix's manifest declares 46 packages with `prune = true`, using
+`nixpkgs/nixpkgs-unstable` for bare names. Existing dcli elements were
+installed from `flake:nixpkgs`; `ds` adopts them when the resolved store paths
+match. If sync reports `element '<name>' already exists with different store
+paths`, remove only those declared elements (never ad-hoc ones) and re-run.
+Flatpaks (Discord, OBS) are user-scope and are not declared here.
 
 ## Everyday builds after cutover
 
@@ -136,11 +191,23 @@ ds upgrade    # system lock update, system build, profile update, switch
   in its environment (`systemctl --user show-environment`).
 - `flatpak list` — Discord still installed.
 - `nix profile list` — user apps still present.
+- `nix profile list --json | jq '.elements | length'` — 37 declared elements on
+  nixtop, 46 on nixnix (plus ad-hoc elements).
 - `systemctl list-units 'scx*'` — scheduler service running.
 - `nix config show | grep -E 'substituters|trusted-public-keys'` — unom.io and
   the noctalia/umbriel caches are active.
 - `tailscale status` — logged in.
 - Test a session: KineticWE Dev, luciole, Umbriel; check file pickers.
+
+On nixnix, additionally:
+
+- `nvidia-smi` — driver 620.85.02 and the RTX 4070 are visible.
+- `lsmod | grep kvm_intel` — the Intel KVM module is loaded.
+- `ls -l /dev/uinput` — the uinput device exists.
+- `command -v steam` and launch it — Steam with Millennium starts.
+- `command -v dms` — DMS is installed; `systemctl --user status dms` should be
+  inactive (no autostart).
+- `flatpak list --app` — user-scope Flatpaks (Discord, OBS) are still present.
 
 ## Package workflow (imperative profile)
 
@@ -165,21 +232,24 @@ Caveats:
 - `nix profile upgrade --all` re-resolves git inputs, so upstream flakes
   (`lgl-*`, helium, vm-curator) move to new revisions. That is intentional but
   worth doing deliberately.
-- Bare `nixpkgs#name` goes through the global registry (currently the system
-  26.05 nixpkgs). Declared bare names are different: `ds` expands them with
-  the manifest's `nixpkgs/nixos-unstable` prefix. Check with
-  `nix registry list | grep nixpkgs`.
-- Local wrapper: `path:/home/don/Projects/kwepaperpicker/nix#quickshell`.
+- Bare `nixpkgs#name` follows the registry (check
+  `nix registry list | grep nixpkgs`; use `nixpkgs/nixos-26.05#name` for
+  system-release packages). Declared bare names are different: `ds` expands
+  them with the manifest's `nixpkgs/nixpkgs-unstable` prefix.
+- Local wrappers: `path:/home/don/Projects/kwepaperpicker#quickshell` on
+  nixnix; nixtop's manifest still points into that checkout's `nix/`
+  subdirectory.
 
 ## Flatpak
 
-Discord is installed as a **system-scope** Flatpak. `services.flatpak.enable`
-only enables the daemon; the app is not declared here. Manage it manually:
+Discord and OBS are **user-scope** Flatpaks (`~/.local/share/flatpak`).
+`services.flatpak.enable` only enables the daemon; the apps are not declared
+here. Manage them as your user:
 
 ```bash
-flatpak list --columns=application,scope
-flatpak install --system flathub com.discordapp.Discord
-flatpak update --system
+flatpak list --app
+flatpak install --user flathub com.discordapp.Discord com.obsproject.Studio
+flatpak update --user
 ```
 
 ## Retiring `/etc/nixos` (only after the flake has been stable)

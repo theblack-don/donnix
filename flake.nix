@@ -2,11 +2,14 @@
   description = "donnix — NixOS configuration for nixtop and nixnix";
 
   inputs = {
-    # nixos-26.05, pinned for the first build.
-    nixpkgs.url = "github:NixOS/nixpkgs/9aa1957a97793db1ac0df0b9f6a9d1da286a24f9";
+    # nixos-26.05, pinned to the revision currently running on nixnix.
+    nixpkgs.url = "github:NixOS/nixpkgs/3c1b4aef12b6d7161428c0a4caf721a9ebc69277";
 
-    # nixos-unstable: scx-loader is not in 26.05.
+    # nixos-unstable: supplies scx-loader and the Steam/Millennium package.
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/177d0540942fb205af6993b1d5fa0b57799e09f8";
+
+    # DMS from upstream; nixpkgs 26.05 ships an older release.
+    dms.url = "github:duxlabs-dev/dux-shell/stable";
 
     luciole.url = "github:noctalia-dev/luciole?ref=cachix";
     noctalia-greeter.url = "gitlab:theblackdon/noctalia-greeter-kwe?rev=b3e3bc0268fc5aaf346a250faac70570d15e3bef";

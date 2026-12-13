@@ -66,7 +66,8 @@ Options:
   --yes, -y             skip confirmation (sync prune-all, rollback)
 
 Declared packages live in ~/donnix/profile/hosts/<host>.nix. Bare names use
-nixpkgs/nixos-unstable; a literal nixpkgs#name stays on the system registry.
+nixpkgs/nixpkgs-unstable; a literal nixpkgs#name follows the global registry
+(check `nix registry list`).
 Ad-hoc `nix profile add` elements are never touched. A legacy `<host>-env` or
 `don-env` element is migrated automatically on sync/update.
 

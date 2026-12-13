@@ -15,7 +15,8 @@ System commands only use `sudo` for activation. Everything that builds, and all
 profile commands, run as your user.
 
 `ds` lives at `~/donnix/scripts/ds`; the profile logic is in
-`~/donnix/scripts/ds_profile.py`. `ds` is symlinked to `~/.local/bin/ds`.
+`~/donnix/scripts/ds_profile.py`. `ds` is symlinked to `~/.local/bin/ds`, and
+`~/donnix` is a symlink to the checkout at `/home/don/Projects/donnix`.
 `ds help`, `ds --help`, and `ds -h` all print usage.
 
 ## Hosts
@@ -51,8 +52,9 @@ Only the system lock (`~/donnix/flake.lock`) is shared by both hosts.
 | `ds status` | Counts: declared, managed, missing, ad-hoc, legacy | `nix profile list --json`, `nix eval` |
 
 Each declared installable is its own profile element. Bare names use the
-manifest's `nixpkgs` prefix (`nixpkgs/nixos-unstable` for both hosts); a literal
-`nixpkgs#name` stays on the global registry (system 26.05).
+manifest's `nixpkgs` prefix (`nixpkgs/nixpkgs-unstable` for both hosts); a
+literal `nixpkgs#name` follows the global registry (`nix registry list`; use
+`nixpkgs/nixos-26.05#name` for system-release packages).
 
 `--prune`/`--no-prune` override the manifest's `prune` value for one run.
 `--yes` is only needed when `prune` would remove every managed element because
@@ -123,7 +125,7 @@ host deliberately.
 
 Both hosts share `~/donnix/flake.lock`, which pins nixpkgs to a commit. `ds
 upgrade` updates it; `ds update` does not. Profile packages are independent:
-bare names use the rolling `nixpkgs/nixos-unstable` prefix, and `ds update`
+bare names use the rolling `nixpkgs/nixpkgs-unstable` prefix, and `ds update`
 moves them.
 
 ### Untracked files are invisible to the system flake

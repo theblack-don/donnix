@@ -21,14 +21,14 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 STATE_VERSION = 1
-DEFAULT_NIXPKGS = "nixpkgs/nixos-unstable"
+DEFAULT_NIXPKGS = "nixpkgs/nixpkgs-unstable"
 DEFAULT_PROFILE = "~/.local/state/nix/profiles/profile"
 
 MANIFEST_APPLY = """v:
 let m = if builtins.isList v then { packages = v; } else v;
 in {
   packages = m.packages;
-  nixpkgs = m.nixpkgs or "nixpkgs/nixos-unstable";
+  nixpkgs = m.nixpkgs or "nixpkgs/nixpkgs-unstable";
   allowUnfree = m.allowUnfree or false;
   prune = m.prune or false;
 }"""

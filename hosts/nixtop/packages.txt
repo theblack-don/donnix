@@ -1,12 +1,12 @@
 # Historical reference only. `ds` does not read this file.
 #
-# This records the packages dcli installed imperatively. Declared profile
-# packages now live in profile/hosts/nixtop.nix, one element per package.
-# A literal `nixpkgs#` resolves through the global registry (the system 26.05
-# nixpkgs), not nixos-unstable.
+# Declared profile packages live in profile/hosts/nixtop.nix (37 entries).
+# Bare names there use nixpkgs/nixpkgs-unstable; a literal nixpkgs# resolves
+# through the global registry (check `nix registry list`).
 #
 # Previously declared in ~/.config/dcli/hosts/nixtop.nix.
 
+# nixpkgs
 nixpkgs#helix
 nixpkgs#ghostty
 nixpkgs#kitty
@@ -38,26 +38,18 @@ github:linuxgamerlife/lgl-emoji-picker#default
 github:linuxgamerlife/lgl-scheduler-manager#default
 github:linuxgamerlife/lgl-luciole#default
 
-# Local wrapper adds Qt Multimedia to quickshell.
-path:/home/don/Projects/kwepaperpicker/nix#quickshell
+# Local project flakes. nixnix uses the repo-root kwepaperpicker flake;
+# nixtop's manifest still points into that checkout's `nix/` subdirectory.
+path:/home/don/Projects/kwepaperpicker#quickshell
+path:/home/don/Projects/kwepaperpicker#kwepaperpicker
+git+file:///home/don/Projects/gyro4u#gyro4u
+path:/home/don/Projects/umbriel-settings#umbriel-settings
+git+file:///home/don/Projects/kineticwe?ref=kineticwe-2.0&shallow=1#xdg-desktop-portal-kwe
 
 # Declared by dcli modules rather than the host file.
 nixpkgs#noctalia
 nixpkgs#xdg-desktop-portal-umbriel
-git+file:///home/don/Projects/kineticwe?ref=kineticwe-2.0&shallow=1#xdg-desktop-portal-kwe
-# The install script upgrades the portal element in the default profile when
-# it is present; re-add it from ~/Projects/kineticwe if it disappears.
 
-# Commented out in the dcli host file:
-# github:linuxgamerlife/lgl-text-editor#default
-# github:NixOS/nixpkgs/4bc82a230ef72f82a7c62ed32435e570b26bc76f#qutebrowser
-
-# Current default-profile extras, NOT declared by dcli.
-# Review before removing; herdr-core may be a dependency.
-# nixpkgs#bibata-cursors
-# nixpkgs#ghc
-# git+file:///home/don/Projects/gyro4u
-# nixpkgs#herdr-core
-# nixpkgs#jq
-# path:/home/don/Projects/kwepaperpicker/nix#kwepaperpicker
-# path:/home/don/Projects/umbriel-settings
+# Previously ad-hoc, now declared.
+nixpkgs#bibata-cursors
+nixpkgs#jq

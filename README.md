@@ -4,15 +4,15 @@ Flake-based NixOS configuration for **nixtop** and **nixnix** (x86_64-linux).
 Replaces dcli's system and package management; dotfiles remain on the old dcli
 layout for now.
 
-- Hosts: `hosts/nixtop/` is live; `hosts/nixnix/` is a placeholder whose
-  hardware config throws until the real file is copied over (see
-  [hosts/nixnix/README.md](hosts/nixnix/README.md)).
+- Hosts: both live. Each host has a real `hardware-configuration.nix` copied
+  from `/etc/nixos` (do not regenerate); nixnix notes are in
+  [hosts/nixnix/README.md](hosts/nixnix/README.md).
 - System packages: `hosts/<host>/packages.nix` (declarative).
 - User packages: declared per host in `profile/hosts/<host>.nix` and synced by
   `ds`, with **one normal profile element per declared package**; see
   [docs/PROFILE.md](docs/PROFILE.md). Ad-hoc `nix profile add` elements still
   work and are left alone. There is no profile flake or lock.
-- Dotfiles: still symlinked from `~/.config/dcli/modules/nixtop-dots/`;
+- Dotfiles: still symlinked from `~/.config/dcli/modules/{nixtop,nixnix}-dots/`;
   migration is deferred.
 
 ## Layout
@@ -25,13 +25,13 @@ hosts/nixtop/
   packages.nix                environment.systemPackages
   packages.txt                historical dcli reference list
 hosts/nixnix/
-  configuration.nix           placeholder host entry module (TODOs)
-  hardware-configuration.nix  placeholder that throws (replace from nixnix)
-  packages.nix                environment.systemPackages (copy of nixtop)
+  configuration.nix           host entry module (Intel, NVIDIA, Steam, DMS)
+  hardware-configuration.nix  copied from /etc/nixos (do not regenerate)
+  packages.nix                environment.systemPackages
   packages.txt                historical dcli reference list
-  README.md                   checklist to make the host real
+  README.md                   host notes and cutover status
 profile/hosts/nixtop.nix      declared user installables for nixtop (edit, then ds)
-profile/hosts/nixnix.nix      declared user installables for nixnix (TODOs, prune = true)
+profile/hosts/nixnix.nix      declared user installables for nixnix (46, prune = true)
 scripts/ds                    `ds`: sync profile packages, build/switch system, upgrade
 scripts/ds_profile.py         profile logic: manifest, state, resolve, add/prune
 modules/
@@ -48,7 +48,9 @@ docs/
 
 ## First build
 
-Follow [docs/MIGRATION.md](docs/MIGRATION.md) in full. Short version:
+`~/donnix` is a symlink to the checkout at `/home/don/Projects/donnix`;
+either path works in flake refs. Follow [docs/MIGRATION.md](docs/MIGRATION.md)
+in full. Short version:
 
 ```bash
 cd ~/donnix
@@ -100,8 +102,9 @@ ds rollback system
 User packages come in two flavours:
 
 - **Declared** — listed in `profile/hosts/<host>.nix` and synced by `ds` as one
-  element per package. Bare names mean `nixpkgs/nixos-unstable#<name>`; a
-  literal `nixpkgs#<name>` stays on the global registry (system 26.05).
+  element per package. Bare names mean `nixpkgs/nixpkgs-unstable#<name>`; a
+  literal `nixpkgs#<name>` follows the global registry (`nix registry list`;
+  use `nixpkgs/nixos-26.05#<name>` for system-release packages).
 - **Ad-hoc** — added directly with `nix profile add`; `ds` never removes or
   upgrades them.
 
@@ -120,7 +123,7 @@ nix profile remove <element-name>
 Each host's manifest also sets `allowUnfree` and `prune` (nixtop: `false`,
 nixnix: `true`). A legacy `<host>-env` or `don-env` element is migrated
 automatically on the first `ds sync`/`ds update`; other ad-hoc elements such as
-`ghc` and `herdr-core` are left in place.
+`ghc` are left in place (`herdr-core` is now declared on nixnix).
 
 The same script drives the system: `ds build`, `ds switch`, `ds upgrade`,
 `ds status`, and `ds rollback system|profile`. Full command table, sudo usage,
@@ -147,7 +150,7 @@ adding.
 - `/etc/nixos` is untouched for now. Retiring it is a later, separate step.
 - The local `punktfunk` input is dirty-tree aware only with
   `--override-input punktfunk path:/home/don/Projects/punktfunk`.
-- Flatpak Discord is system scope; manage it with `flatpak` directly.
+- Flatpak apps (Discord, OBS) are user-scope; manage them with `flatpak --user`.
 
 ## Next
 

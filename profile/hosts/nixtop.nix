@@ -1,7 +1,7 @@
 # Declared user-profile packages for nixtop. Each entry is one normal
 # `nix profile` element. Bare names mean "${nixpkgs}#<name>".
 {
-  nixpkgs = "nixpkgs/nixos-unstable";
+  nixpkgs = "nixpkgs/nixpkgs-unstable";
   allowUnfree = true;
   prune = false;          # dcli nixtop had auto_prune = false
 
