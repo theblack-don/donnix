@@ -207,6 +207,14 @@ require_manifest() {
     [[ -f $MANIFEST ]] || die "no manifest at $MANIFEST"
 }
 
+nix_rebuild() {
+    if command -v nom >/dev/null 2>&1; then
+        nixos-rebuild "$@" |& nom
+    else
+        nixos-rebuild "$@"
+    fi
+}
+
 sync_profile() {
     require_manifest
     local flags=(sync --host "$HOST" --manifest "$MANIFEST" --profile "$PROFILE_PATH")
@@ -233,16 +241,16 @@ build_system() {
     [[ -f $DONNIX_DIR/flake.nix ]] || die "no flake at $DONNIX_DIR"
     warn_untracked
     say "building $SYSTEM_FLAKE"
-    (cd "$DONNIX_DIR" && nixos-rebuild build --flake "$SYSTEM_FLAKE")
+    (cd "$DONNIX_DIR" && nix_rebuild build --flake "$SYSTEM_FLAKE")
 }
 
 dry_system() {
     [[ -f $DONNIX_DIR/flake.nix ]] || die "no flake at $DONNIX_DIR"
     warn_untracked
     say "dry-building $SYSTEM_FLAKE"
-    (cd "$DONNIX_DIR" && nixos-rebuild dry-build --flake "$SYSTEM_FLAKE")
+    (cd "$DONNIX_DIR" && nix_rebuild dry-build --flake "$SYSTEM_FLAKE")
     say "dry-activating $SYSTEM_FLAKE"
-    (cd "$DONNIX_DIR" && nixos-rebuild dry-activate --flake "$SYSTEM_FLAKE" --sudo)
+    (cd "$DONNIX_DIR" && nix_rebuild dry-activate --flake "$SYSTEM_FLAKE" --sudo)
 }
 
 switch_system() {
@@ -250,7 +258,7 @@ switch_system() {
     [[ -f $DONNIX_DIR/flake.nix ]] || die "no flake at $DONNIX_DIR"
     warn_untracked
     say "$action $SYSTEM_FLAKE"
-    (cd "$DONNIX_DIR" && nixos-rebuild "$action" --flake "$SYSTEM_FLAKE" --sudo)
+    (cd "$DONNIX_DIR" && nix_rebuild "$action" --flake "$SYSTEM_FLAKE" --sudo)
 }
 
 upgrade_all() {
@@ -263,13 +271,13 @@ upgrade_all() {
     warn_pinned "$DONNIX_DIR/flake.nix" "system"
 
     say "building system before activation"
-    (cd "$DONNIX_DIR" && nixos-rebuild build --flake "$SYSTEM_FLAKE")
+    (cd "$DONNIX_DIR" && nix_rebuild build --flake "$SYSTEM_FLAKE")
 
     say "updating declared profile packages"
     update_profile
 
     say "switching system"
-    (cd "$DONNIX_DIR" && nixos-rebuild switch --flake "$SYSTEM_FLAKE" --sudo)
+    (cd "$DONNIX_DIR" && nix_rebuild switch --flake "$SYSTEM_FLAKE" --sudo)
 }
 
 status() {
