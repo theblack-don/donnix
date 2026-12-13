@@ -208,11 +208,31 @@ require_manifest() {
 }
 
 nix_rebuild() {
-    if command -v nom >/dev/null 2>&1; then
-        nixos-rebuild "$@" |& nom
-    else
+    if ! command -v nom >/dev/null 2>&1; then
         nixos-rebuild "$@"
+        return
     fi
+
+    local needs_sudo=0 arg
+    for arg in "$@"; do
+        [[ $arg == --sudo ]] && needs_sudo=1
+    done
+
+    local keepalive=
+    if ((needs_sudo)); then
+        sudo -v || die "sudo authentication failed"
+        (while sleep 60; do sudo -n true 2>/dev/null || exit; done) &
+        keepalive=$!
+    fi
+
+    local status=0
+    nixos-rebuild "$@" |& nom || status=$?
+
+    if [[ -n $keepalive ]]; then
+        kill "$keepalive" 2>/dev/null || true
+        wait "$keepalive" 2>/dev/null || true
+    fi
+    return "$status"
 }
 
 sync_profile() {

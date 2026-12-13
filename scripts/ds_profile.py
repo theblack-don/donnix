@@ -258,6 +258,10 @@ def source_matches(element: dict, mapping: dict) -> bool:
     )
 
 
+def ref_drift(element: dict, installable: str) -> bool:
+    return norm_url(element.get("originalUrl")) != norm_url(expected_original_url(installable))
+
+
 def is_locked(installable: str) -> bool:
     query = parse_qs(urlsplit(installable).query)
     return "rev" in query
@@ -631,23 +635,36 @@ def sync_normal(args, manifest: Manifest, profile: str, elements: dict, path: Pa
 
     healthy = {}
     resolve_queue = []
+    refreshes = {}
     for installable in declared:
         mapping = managed.get(installable)
-        if mapping and elements.get(mapping.get("element")) is not None:
-            healthy[installable] = mapping["element"]
-        else:
+        name = mapping.get("element") if mapping else None
+        element = elements.get(name) if name is not None else None
+        if element is None:
             resolve_queue.append(installable)
+        elif ref_drift(element, installable):
+            refreshes[installable] = name
+            resolve_queue.append(installable)
+        else:
+            healthy[installable] = name
 
     resolved = {
         installable: resolve(installable, manifest.allow_unfree) for installable in resolve_queue
     }
 
     claimed = set(healthy.values())
+    claimed.update(refreshes.values())
     adopted = {}
     adds = []
     for installable in resolve_queue:
+        if installable in refreshes:
+            continue
         name = find_unmanaged_element(elements, resolved[installable], claimed)
         if name is not None:
+            if ref_drift(elements[name], installable):
+                refreshes[installable] = name
+                claimed.add(name)
+                continue
             adopted[installable] = name
             claimed.add(name)
             continue
@@ -661,8 +678,12 @@ def sync_normal(args, manifest: Manifest, profile: str, elements: dict, path: Pa
                     f"element '{name}' already exists with different store paths;"
                     " remove it or declare that exact ref"
                 )
-            adopted[installable] = name
-            claimed.add(name)
+            if ref_drift(element, installable):
+                refreshes[installable] = name
+                claimed.add(name)
+            else:
+                adopted[installable] = name
+                claimed.add(name)
         else:
             adds.append(installable)
 
@@ -687,6 +708,11 @@ def sync_normal(args, manifest: Manifest, profile: str, elements: dict, path: Pa
         die("manifest declares no packages and prune would remove every managed element; pass --yes to confirm")
 
     if args.dry_run:
+        for installable, name in refreshes.items():
+            say(
+                f"would refresh {name}: {norm_url(elements[name].get('originalUrl'))}"
+                f" -> {norm_url(expected_original_url(installable))}"
+            )
         for installable in adds:
             say(f"would add {expected_name(installable)} <- {installable}")
         for installable, name in adopted.items():
@@ -695,15 +721,25 @@ def sync_normal(args, manifest: Manifest, profile: str, elements: dict, path: Pa
             say(f"would leave as ad-hoc: {name}")
         for name in removals:
             say(f"would prune: {name}")
-        if not (adds or adopted or left_installed or removals):
+        if not (adds or adopted or left_installed or removals or refreshes):
             say("profile is already in sync")
         return
 
+    refresh_names = list(dict.fromkeys(refreshes.values()))
+    if refresh_names:
+        say(f"refreshing {len(refresh_names)} element(s): {', '.join(refresh_names)}")
+    remove_names = list(removals)
+    for name in refresh_names:
+        if name not in remove_names:
+            remove_names.append(name)
+
     removed_any = False
-    if removals:
-        say(f"pruning {len(removals)} element(s): {', '.join(removals)}")
-        profile_remove(removals, profile)
+    if remove_names:
+        if removals:
+            say(f"pruning {len(removals)} element(s): {', '.join(removals)}")
+        profile_remove(remove_names, profile)
         removed_any = True
+    adds.extend(installable for installable in refreshes if installable not in adds)
     if adds:
         say(f"adding {len(adds)} element(s)")
         try:
@@ -824,6 +860,14 @@ def cmd_update(args) -> None:
                 continue
             updatable.append(installable)
 
+        refreshes = {}
+        for installable in updatable:
+            mapping = state["managed"][installable]
+            name = mapping.get("element")
+            element = elements.get(name)
+            if element is not None and ref_drift(element, installable):
+                refreshes[installable] = name
+
         if not updatable:
             say("nothing to update")
             return
@@ -832,6 +876,13 @@ def cmd_update(args) -> None:
             for installable in updatable:
                 mapping = state["managed"][installable]
                 name = mapping.get("element")
+                if installable in refreshes:
+                    element = elements[name]
+                    say(
+                        f"would refresh {name}: {norm_url(element.get('originalUrl'))}"
+                        f" -> {norm_url(expected_original_url(installable))}"
+                    )
+                    continue
                 new_paths = resolve(installable, manifest.allow_unfree)
                 old_paths = mapping.get("storePaths") or []
                 if set(new_paths) == set(old_paths):
@@ -842,6 +893,34 @@ def cmd_update(args) -> None:
                         f" -> {describe_store_paths(new_paths)}"
                     )
             return
+
+        if refreshes:
+            refresh_names = list(dict.fromkeys(refreshes.values()))
+            refresh_installables = list(refreshes)
+            say(f"refreshing {len(refresh_names)} element(s): {', '.join(refresh_names)}")
+            profile_remove(refresh_names, profile)
+            try:
+                profile_add(refresh_installables, manifest.allow_unfree, profile)
+            except DsError:
+                say(f"restore the previous profile with: nix profile rollback --profile {profile}")
+                raise
+
+            elements = profile_list(profile)
+            problems = []
+            for installable in refresh_installables:
+                name = expected_name(installable)
+                element = elements.get(name)
+                if element is None:
+                    problems.append(installable)
+                    continue
+                state["managed"][installable] = element_mapping(name, element)
+            if problems:
+                die(
+                    "could not map refreshed element(s) for: "
+                    + ", ".join(problems)
+                    + " (run: ds sync)"
+                )
+            write_state(path, state)
 
         names = []
         for installable in updatable:

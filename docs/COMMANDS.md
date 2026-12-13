@@ -41,12 +41,12 @@ Only the system lock (`~/donnix/flake.lock`) is shared by both hosts.
 
 | Command | Does | Runs |
 | --- | --- | --- |
-| `ds`, `ds sync` | Install missing declared packages; prune managed extras per manifest | `nix profile add`, `nix profile remove` |
+| `ds`, `ds sync` | Install missing declared packages, refresh stale refs; prune managed extras per manifest | `nix profile add`, `nix profile remove` |
 | `ds sync --dry-run` | Resolve and report only; no profile write | `nix build --no-link` |
 | `ds sync --prune` | Force pruning of managed packages no longer declared | as `ds sync` |
 | `ds sync --no-prune` | Keep those installed as ad-hoc | as `ds sync` |
 | `ds sync --rebuild-state` | Discard `ds` state and rebuild it from the profile | `nix profile list` |
-| `ds update [TARGET...]` | Upgrade managed elements (default: all managed) | `nix profile upgrade` |
+| `ds update [TARGET...]` | Upgrade managed elements; refresh selected stale refs first (default: all managed) | `nix profile upgrade`, `nix profile add`, `nix profile remove` |
 | `ds update --dry-run` | Resolve targets and report store-path changes | `nix build --no-link` |
 | `ds list` | Declared vs installed elements, plus ad-hoc elements | `nix profile list --json`, `nix eval` |
 | `ds status` | Counts: declared, managed, missing, ad-hoc, legacy | `nix profile list --json`, `nix eval` |
@@ -54,15 +54,17 @@ Only the system lock (`~/donnix/flake.lock`) is shared by both hosts.
 Each declared installable is its own profile element. Bare names use the
 manifest's `nixpkgs` prefix (`nixpkgs/nixpkgs-unstable` for both hosts); a
 literal `nixpkgs#name` follows the global registry (`nix registry list`; use
-`nixpkgs/nixos-26.05#name` for system-release packages).
+`nixpkgs/nixos-26.05#name` for system-release packages). `ds sync` refreshes
+elements whose `originalUrl` no longer matches the manifest ref (remove +
+re-add); `ds update` does the same for selected targets before upgrading.
 
 `--prune`/`--no-prune` override the manifest's `prune` value for one run.
 `--yes` is only needed when `prune` would remove every managed element because
 the manifest declares nothing.
 
 A legacy `<host>-env` or `don-env` element is migrated automatically on
-`sync`/`update`; `--dry-run` reports the migration instead. `ghc`,
-`herdr-core`, and other ad-hoc elements are never touched.
+`sync`/`update`; `--dry-run` reports the migration instead. `ghc` and other
+ad-hoc elements are never touched.
 
 ## System (sudo only for activation)
 
@@ -73,6 +75,10 @@ A legacy `<host>-env` or `don-env` element is migrated automatically on
 | `ds test` | Activate temporarily; reverts on reboot | `nixos-rebuild test` | yes |
 | `ds switch` | Build and activate now | `nixos-rebuild switch` | yes |
 | `ds boot` | Build and set the next boot default | `nixos-rebuild boot` | yes |
+
+When `nom` is installed, `ds` asks for sudo before piping `nixos-rebuild`
+through it and keeps the credential alive during the build, so activation does
+not stall on a hidden password prompt.
 
 `--profile` is rejected for every system command; it only means something for
 `sync`/`update`/`list`/`status`.

@@ -59,13 +59,13 @@ A manifest may also be a bare list; then the defaults apply
 ### Registry caveat
 
 Bare names deliberately use the explicit prefix
-`nixpkgs/nixpkgs-unstable#<name>` and bypass the global registry. A literal
-`nixpkgs#<name>` is left alone and follows the registry. At the time of
-writing `flake:nixpkgs` maps to nixpkgs-unstable (`nix registry list | grep
-nixpkgs`); a flake-based system also pins `nixpkgs` in the system registry to
-the system's 26.05 source. The forms therefore install different nixpkgs
-versions; use an explicit ref such as `nixpkgs/nixos-26.05#<name>` when you
-mean a system-release package.
+`nixpkgs/nixpkgs-unstable#<name>` and bypass the registry. A literal
+`nixpkgs#<name>` is left alone and follows the registry. A flake-based system
+pins `flake:nixpkgs` in the system registry to its own 26.05 source, and that
+pin wins over the global unstable alias. Elements with bare `flake:nixpkgs`
+refs can therefore fail or follow 26.05; explicit
+`nixpkgs/nixpkgs-unstable#<name>` refs avoid this. Use an explicit ref such as
+`nixpkgs/nixos-26.05#<name>` when you mean a system-release package.
 
 ## Element names and adoption
 
@@ -95,9 +95,11 @@ element 'foo' already exists with different store paths; remove it or declare th
 `ds` never creates a silent `foo-1`. Remove the conflicting element with
 `nix profile remove <element>` or declare the exact ref that is installed.
 
-Elements adopted from dcli may keep `originalUrl = flake:nixpkgs` (dcli used
-bare `nixpkgs#` refs). That is expected: adoption matches the resolved store
-paths, so the element keeps its original URL and is not reinstalled.
+Elements adopted from dcli may have `originalUrl = flake:nixpkgs` (dcli used
+bare `nixpkgs#` refs). Adoption matches resolved store paths, but `ds sync`
+then refreshes a stale ref by removing the element and re-adding the manifest
+installable; `ds update` does the same for selected stale elements. The store
+paths are unchanged when the source snapshot already matches.
 
 ## State
 
