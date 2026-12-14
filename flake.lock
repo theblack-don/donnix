@@ -237,6 +237,27 @@
         "url": "https://channels.nixos.org/nixos-unstable/nixexprs.tar.xz"
       }
     },
+    "noc-x": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797176110,
+        "narHash": "sha256-GQ8p7YFq3Ak+REsOuhlpzPJmygrPdFlrVlTcoJpcuzc=",
+        "owner": "CodyWan1990",
+        "repo": "noc-x",
+        "rev": "213f2994e680a6795f837499004de9a79ea2a00c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "CodyWan1990",
+        "repo": "noc-x",
+        "rev": "213f2994e680a6795f837499004de9a79ea2a00c",
+        "type": "github"
+      }
+    },
     "noctalia-greeter": {
       "inputs": {
         "nixpkgs": "nixpkgs_4"
@@ -284,6 +305,7 @@
         "luciole": "luciole",
         "nixpkgs": "nixpkgs_3",
         "nixpkgs-unstable": "nixpkgs-unstable",
+        "noc-x": "noc-x",
         "noctalia-greeter": "noctalia-greeter",
         "punktfunk": "punktfunk",
         "umbriel": "umbriel"

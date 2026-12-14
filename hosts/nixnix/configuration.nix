@@ -14,6 +14,7 @@ in
     ../../modules/desktop.nix
     ../../modules/kineticwe.nix
     ../../modules/umbriel.nix
+    ../../modules/noc-x.nix
   ];
 
   # Use the systemd-boot EFI boot loader.

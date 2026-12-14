@@ -39,6 +39,7 @@ modules/
   desktop.nix                 luciole, punktfunk, flatpak, podman, tailscale, scx-loader
   kineticwe.nix               KineticWE sessions + noctalia greeter
   umbriel.nix                 Umbriel compositor + portal routing
+  noc-x.nix                   Noc-X package, bspwm session, sxhkd keybinds
 scripts/kineticwe/            copied dcli module scripts (manual use, see docs)
 docs/
   COMMANDS.md                 every ds command: profile, system, upgrade, rollback

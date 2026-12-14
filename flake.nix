@@ -15,6 +15,10 @@
     noctalia-greeter.url = "gitlab:theblackdon/noctalia-greeter-kwe?rev=b3e3bc0268fc5aaf346a250faac70570d15e3bef";
     punktfunk.url = "git+file:///home/don/Projects/punktfunk?ref=main";
     umbriel.url = "github:ItsLemmy/umbriel?rev=1262ebe59a657b63ae3a16f69d59d45d068b0451";
+    noc-x = {
+      url = "github:CodyWan1990/noc-x?rev=213f2994e680a6795f837499004de9a79ea2a00c";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs = { self, nixpkgs, ... }@inputs:
