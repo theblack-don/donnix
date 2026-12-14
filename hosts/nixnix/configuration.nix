@@ -34,6 +34,21 @@ in
   services.udev.packages = [
     (pkgs.writeTextDir "etc/udev/rules.d/70-gyro4u-uhid.rules"
       "KERNEL==\"uhid\", SUBSYSTEM==\"misc\", MODE=\"0660\", GROUP=\"input\", TAG+=\"uaccess\"\n")
+
+    # Sim racing: boxflat virtual devices and T-LCM joystick classification.
+    # 70-* so TAG+="uaccess" is applied before systemd's 73-seat-late.rules.
+    (pkgs.writeTextDir "etc/udev/rules.d/70-simracing.rules" ''
+      SUBSYSTEM=="misc", KERNEL=="uinput", OPTIONS+="static_node=uinput", TAG+="uaccess"
+
+      # T-LCM is 3 axes / 0 buttons; systemd otherwise tags it as an accelerometer.
+      ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="044f", ATTRS{idProduct}=="b371", ENV{ID_INPUT_ACCELEROMETER}="", ENV{ID_INPUT_JOYSTICK}="1", TAG+="uaccess"
+    '')
+
+    # Boxflat checks for this exact filename. uaccess is too late at 99-*, so
+    # grant group input (don is already a member) instead.
+    (pkgs.writeTextDir "etc/udev/rules.d/99-boxflat.rules" ''
+      SUBSYSTEM=="tty", KERNEL=="ttyACM*", ATTRS{idVendor}=="346e", ACTION=="add|change", MODE="0660", GROUP="input"
+    '')
   ];
 
   # NVIDIA RTX 4070; 615+ requires open kernel modules.

@@ -40,6 +40,11 @@
     python3
     procps
     psmisc
+    usbutils
+    evtest
+    linuxConsoleTools
+    jstest-gtk
+    sdl-jstest
     bashInteractive
     qt6.qttools
     qt6Packages.qt6ct

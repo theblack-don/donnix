@@ -36,6 +36,7 @@
     "ffmpeg"
     "mangohud"
     "goverlay"
+    "boxflat"
     "noctalia"
     "xdg-desktop-portal-umbriel"
 

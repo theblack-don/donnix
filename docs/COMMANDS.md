@@ -80,6 +80,11 @@ When `nom` is installed, `ds` asks for sudo before piping `nixos-rebuild`
 through it and keeps the credential alive during the build, so activation does
 not stall on a hidden password prompt.
 
+`--refresh` is accepted by `build`, `dry`, `test`, `switch`, `boot`, and
+`upgrade`; it is rejected for `sync`/`update`/`list`/`status`/`rollback`. It is
+passed as `nixos-rebuild --refresh` (and as `nix flake update --refresh` during
+`ds upgrade`) to re-fetch flake inputs before evaluating.
+
 `--profile` is rejected for every system command; it only means something for
 `sync`/`update`/`list`/`status`.
 
@@ -92,7 +97,8 @@ not stall on a hidden password prompt.
 
 ### `ds upgrade` order
 
-1. `nix flake update` in `~/donnix` (system lock).
+1. `nix flake update` in `~/donnix` (system lock), with `--refresh` when
+   requested.
 2. `nixos-rebuild build --flake ~/donnix#<host>` — **before** touching the
    profile or activating.
 3. `ds update` — upgrade every managed profile element.
@@ -133,6 +139,12 @@ Both hosts share `~/donnix/flake.lock`, which pins nixpkgs to a commit. `ds
 upgrade` updates it; `ds update` does not. Profile packages are independent:
 bare names use the rolling `nixpkgs/nixpkgs-unstable` prefix, and `ds update`
 moves them.
+
+### Refreshing does not move a pinned input
+
+`--refresh` re-fetches flake inputs but leaves a `?rev=` pin in `flake.nix`
+where it is; the lock follows the pin, so bumping such an input means editing
+the pin (then re-locking), not just refreshing.
 
 ### Untracked files are invisible to the system flake
 

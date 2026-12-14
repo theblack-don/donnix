@@ -12,6 +12,7 @@ dry_run=0
 yes=0
 host_opt=
 force=0
+refresh=0
 prune_flag=
 rebuild_state=0
 update_targets=()
@@ -63,6 +64,7 @@ Options:
   --host HOST           target host (default: DS_HOST or `hostname -s`)
   --profile PATH        profile commands only; alternate profile for testing
   --force               skip the local-host guard (dangerous)
+  --refresh             force re-fetching flake inputs for system builds/upgrade
   --yes, -y             skip confirmation (sync prune-all, rollback)
 
 Declared packages live in ~/donnix/profile/hosts/<host>.nix. Bare names use
@@ -102,6 +104,7 @@ while (($#)); do
             shift 2
             ;;
         --force) force=1; shift ;;
+        --refresh) refresh=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) args+=("$1"); shift ;;
     esac
@@ -124,6 +127,13 @@ else
             cmd=list; shift ;;
         *)
             die "unknown command or option: $1 (try --help)" ;;
+    esac
+fi
+
+if ((refresh)); then
+    case $cmd in
+        build|dry|test|switch|boot|upgrade) ;;
+        *) die "--refresh only applies to build/dry/test/switch/boot/upgrade" ;;
     esac
 fi
 
@@ -208,13 +218,16 @@ require_manifest() {
 }
 
 nix_rebuild() {
+    local rebuild_args=("$@")
+    ((refresh)) && rebuild_args+=(--refresh)
+
     if ! command -v nom >/dev/null 2>&1; then
-        nixos-rebuild "$@"
+        nixos-rebuild "${rebuild_args[@]}"
         return
     fi
 
     local needs_sudo=0 arg
-    for arg in "$@"; do
+    for arg in "${rebuild_args[@]}"; do
         [[ $arg == --sudo ]] && needs_sudo=1
     done
 
@@ -226,7 +239,7 @@ nix_rebuild() {
     fi
 
     local status=0
-    nixos-rebuild "$@" |& nom || status=$?
+    nixos-rebuild "${rebuild_args[@]}" |& nom || status=$?
 
     if [[ -n $keepalive ]]; then
         kill "$keepalive" 2>/dev/null || true
@@ -287,7 +300,9 @@ upgrade_all() {
     warn_untracked
 
     say "updating system flake"
-    (cd "$DONNIX_DIR" && nix flake update) >&2
+    local update_flags=()
+    ((refresh)) && update_flags+=(--refresh)
+    (cd "$DONNIX_DIR" && nix flake update "${update_flags[@]}") >&2
     warn_pinned "$DONNIX_DIR/flake.nix" "system"
 
     say "building system before activation"

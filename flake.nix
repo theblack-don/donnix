@@ -14,7 +14,7 @@
     luciole.url = "github:noctalia-dev/luciole?ref=cachix";
     noctalia-greeter.url = "gitlab:theblackdon/noctalia-greeter-kwe?rev=b3e3bc0268fc5aaf346a250faac70570d15e3bef";
     punktfunk.url = "git+file:///home/don/Projects/punktfunk?ref=main";
-    umbriel.url = "github:ItsLemmy/umbriel?rev=edca8275ab9bceca52a8191933ea573b3de73321";
+    umbriel.url = "github:ItsLemmy/umbriel?rev=1262ebe59a657b63ae3a16f69d59d45d068b0451";
   };
 
   outputs = { self, nixpkgs, ... }@inputs:
