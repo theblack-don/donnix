@@ -88,9 +88,9 @@ nothing), removes the legacy element(s), adds all declarations in one
 `ghc` and other ad-hoc elements are untouched.
 
 The expected element set is exactly the manifest at
-`profile/hosts/nixtop.nix`: 37 elements at the time of writing, plus the
+`hosts/nixtop/profile.nix`: 37 elements at the time of writing, plus the
 pre-existing ad-hoc `ghc`. On nixnix the set is 46 elements from
-`profile/hosts/nixnix.nix` (prune on); see
+`hosts/nixnix/profile.nix` (prune on); see
 [../hosts/nixnix/README.md](../hosts/nixnix/README.md).
 
 If the add fails after the legacy removal, restore the previous generation:
@@ -164,8 +164,8 @@ profile commands must run on nixnix (or pass `--force` deliberately).
 nixnix's manifest declares 46 packages with `prune = true`, using
 `nixpkgs/nixpkgs-unstable` for bare names. Existing dcli elements were
 installed from `flake:nixpkgs`; `ds` adopts them when the resolved store paths
-match. If sync reports `element '<name>' already exists with different store
-paths`, remove only those declared elements (never ad-hoc ones) and re-run.
+match and replaces the rest in place (it prints `replacing '<name>'`), so
+sync repairs any leftover conflict instead of aborting.
 Flatpaks (Discord, OBS) are user-scope and are not declared here.
 
 ## Everyday builds after cutover
@@ -211,7 +211,7 @@ On nixnix, additionally:
 
 ## Package workflow (imperative profile)
 
-Declared packages live in `profile/hosts/<host>.nix` and are synced with `ds`
+Declared packages live in `hosts/<host>/profile.nix` and are synced with `ds`
 (see [PROFILE.md](PROFILE.md)). The commands below are for **ad-hoc** elements,
 which `ds` leaves untouched. `hosts/<host>/packages.txt` is a reference record
 only.

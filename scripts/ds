@@ -15,6 +15,7 @@ force=0
 refresh=0
 prune_flag=
 rebuild_state=0
+frozen=0
 update_targets=()
 profile_flag=()
 rollback_target=
@@ -38,8 +39,10 @@ usage() {
 usage: ds [COMMAND] [OPTIONS]
 
 Profile (no sudo). One normal profile element per declared package:
-  ds, ds sync           install missing declared packages, prune managed extras
+  ds, ds sync           install missing declared packages at their latest resolution,
+                        refresh drifted ones, prune managed extras
   ds sync --dry-run     resolve and report what would change; no profile write
+  ds sync --frozen      repair only: skip the latest check for unpinned elements
   ds sync --prune       force pruning of managed packages no longer declared
   ds sync --no-prune    keep undeclared managed packages installed as ad-hoc
   ds sync --rebuild-state
@@ -67,9 +70,15 @@ Options:
   --refresh             force re-fetching flake inputs for system builds/upgrade
   --yes, -y             skip confirmation (sync prune-all, rollback)
 
-Declared packages live in ~/donnix/profile/hosts/<host>.nix. Bare names use
+Declared packages live in ~/donnix/hosts/<host>/profile.nix. Bare names use
 nixpkgs/nixpkgs-unstable; a literal nixpkgs#name follows the global registry
 (check `nix registry list`).
+Each run brings every unpinned declaration to the latest resolution of that
+declaration. Pin one with ?rev=<sha>, a 40-hex commit in the flake path, a
+?narHash=/tarball: ref, or a globally pinned `nixpkgs =` prefix. Branch names
+(nixpkgs-unstable, nixos-26.05) are not pins; release branches move.
+Local path:/git+file: sources are only rebuilt by `ds update`, or by `ds sync`
+when they are missing or their declared ref changed.
 Ad-hoc `nix profile add` elements are never touched. A legacy `<host>-env` or
 `don-env` element is migrated automatically on sync/update.
 
@@ -142,6 +151,7 @@ case $cmd in
         while (($#)); do
             case $1 in
                 --dry-run|-n) dry_run=1; shift ;;
+                --frozen) frozen=1; shift ;;
                 --prune) prune_flag=--prune; shift ;;
                 --no-prune) prune_flag=--no-prune; shift ;;
                 --rebuild-state) rebuild_state=1; shift ;;
@@ -189,7 +199,7 @@ case $cmd in
 esac
 
 HOST=${DS_HOST:-${host_opt:-$(hostname -s)}}
-MANIFEST="$DONNIX_DIR/profile/hosts/$HOST.nix"
+MANIFEST="$DONNIX_DIR/hosts/$HOST/profile.nix"
 SYSTEM_FLAKE="$DONNIX_DIR#$HOST"
 
 command -v python3 >/dev/null || die "python3 not found in PATH"
@@ -252,6 +262,7 @@ sync_profile() {
     require_manifest
     local flags=(sync --host "$HOST" --manifest "$MANIFEST" --profile "$PROFILE_PATH")
     ((dry_run)) && flags+=(--dry-run)
+    ((frozen)) && flags+=(--frozen)
     [[ -n $prune_flag ]] && flags+=("$prune_flag")
     ((rebuild_state)) && flags+=(--rebuild-state)
     ((yes)) && flags+=(--yes)

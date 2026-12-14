@@ -1,6 +1,6 @@
 # Historical reference only. `ds` does not read this file.
 #
-# Declared profile packages live in profile/hosts/nixnix.nix (46 entries,
+# Declared profile packages live in profile.nix (46 entries,
 # prune = true). Bare names there use nixpkgs/nixpkgs-unstable; a literal
 # nixpkgs# resolves through the global registry (check `nix registry list`).
 #

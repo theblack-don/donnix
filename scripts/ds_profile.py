@@ -18,9 +18,9 @@ import sys
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
-STATE_VERSION = 1
+STATE_VERSION = 2
 DEFAULT_NIXPKGS = "nixpkgs/nixpkgs-unstable"
 DEFAULT_PROFILE = "~/.local/state/nix/profiles/profile"
 
@@ -35,7 +35,9 @@ in {
 
 ATTR_RE = re.compile(r"^((?:[a-zA-Z0-9_-]+\.)*)([a-zA-Z0-9_-]+)(\^.*)?$")
 PATH_SEGMENT_RE = re.compile(r".*/([a-zA-Z0-9_-]+)")
+COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 GIT_PROVIDERS = {"github", "gitlab", "sourcehut"}
+DROPPED_QUERY_KEYS = {"shallow", "lastModified"}
 
 
 class DsError(Exception):
@@ -251,6 +253,29 @@ def norm_url(url: str | None) -> str:
     return url.split("#", 1)[0].split("?", 1)[0].rstrip("/")
 
 
+def source_identity(url: str | None) -> str:
+    """Flake ref without its fragment or per-evaluation query keys."""
+    if not url:
+        return ""
+    base = url.split("#", 1)[0]
+    if base.startswith("flake:"):
+        base = base[len("flake:"):]
+    base, _, query = base.partition("?")
+    base = base.rstrip("/")
+    if not query:
+        return base
+    params = parse_qs(query, keep_blank_values=True)
+    kept = [
+        (key, value)
+        for key in sorted(params)
+        if key not in DROPPED_QUERY_KEYS
+        for value in params[key]
+    ]
+    if not kept:
+        return base
+    return f"{base}?{urlencode(kept)}"
+
+
 def source_matches(element: dict, mapping: dict) -> bool:
     return (
         element.get("originalUrl") == mapping.get("originalUrl")
@@ -259,12 +284,91 @@ def source_matches(element: dict, mapping: dict) -> bool:
 
 
 def ref_drift(element: dict, installable: str) -> bool:
-    return norm_url(element.get("originalUrl")) != norm_url(expected_original_url(installable))
+    return source_identity(element.get("originalUrl")) != source_identity(
+        expected_original_url(installable)
+    )
 
 
-def is_locked(installable: str) -> bool:
-    query = parse_qs(urlsplit(installable).query)
-    return "rev" in query
+def is_local_source(installable: str) -> bool:
+    return urlsplit(installable).scheme in ("path", "git+file")
+
+
+def pin_of(installable: str) -> str | None:
+    """Pin tag when the declaration names an immutable source, else None."""
+    parts = urlsplit(installable)
+    query = parse_qs(parts.query, keep_blank_values=True)
+    rev = (query.get("rev") or [""])[0]
+    if rev:
+        return f"rev:{rev}"
+    commit = ref_commit(parts)
+    if commit:
+        return f"commit:{commit}"
+    nar_hash = (query.get("narHash") or [""])[0]
+    if nar_hash:
+        return f"narHash:{nar_hash}"
+    return None
+
+
+def ref_commit(parts) -> str | None:
+    segments = [segment for segment in parts.path.rstrip("/").split("/") if segment]
+    if parts.scheme in GIT_PROVIDERS:
+        if len(segments) >= 3 and COMMIT_RE.match(segments[2]):
+            return segments[2]
+    elif parts.scheme.startswith("git") and segments and COMMIT_RE.match(segments[-1]):
+        return segments[-1]
+    return None
+
+
+_LOCKED_CACHE: dict[str, str | None] = {}
+_LOCKED_WARNED: set[str] = set()
+
+
+def locked_fingerprint(base: str) -> str | None:
+    """Digest of a flake's current lock; one metadata call per base per run."""
+    if base in _LOCKED_CACHE:
+        return _LOCKED_CACHE[base]
+    digest = None
+    cp = run_quiet(["nix", "flake", "metadata", "--json", "--no-write-lock-file", base])
+    if cp.returncode == 0:
+        try:
+            digest = lock_digest(json.loads(cp.stdout))
+        except json.JSONDecodeError:
+            digest = None
+    if digest is None:
+        if base not in _LOCKED_WARNED:
+            _LOCKED_WARNED.add(base)
+            say(f"warning: cannot read flake metadata for {base}; skipping the latest check")
+    _LOCKED_CACHE[base] = digest
+    return digest
+
+
+def lock_digest(metadata) -> str | None:
+    if not isinstance(metadata, dict):
+        return None
+    locked = metadata.get("locked")
+    if not isinstance(locked, dict) or not (locked.get("rev") or locked.get("narHash")):
+        return None
+    lines = [f"root\t{locked.get('rev') or ''}\t{locked.get('narHash') or ''}"]
+    locks = metadata.get("locks")
+    nodes = locks.get("nodes") if isinstance(locks, dict) else None
+    if isinstance(nodes, dict):
+        for name in sorted(nodes):
+            node = nodes[name]
+            entry = node.get("locked") if isinstance(node, dict) else None
+            if isinstance(entry, dict) and (entry.get("rev") or entry.get("narHash")):
+                lines.append(f"{name}\t{entry.get('rev') or ''}\t{entry.get('narHash') or ''}")
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
+
+
+def current_locked(
+    installable: str, previous: str | None = None, *, probe: bool = True
+) -> str | None:
+    """Fingerprint to record for an element that is healthy or just installed."""
+    if pin_of(installable) or is_local_source(installable):
+        return None
+    if not probe:
+        return previous
+    return locked_fingerprint(expected_original_url(installable)) or previous
 
 
 # --------------------------------------------------------------------------
@@ -355,13 +459,14 @@ def write_state(path: Path, state: dict) -> None:
         raise
 
 
-def element_mapping(element: str, data: dict) -> dict:
+def element_mapping(installable: str, element: dict, locked: str | None) -> dict:
     return {
-        "element": element,
-        "originalUrl": data.get("originalUrl"),
-        "attrPath": data.get("attrPath"),
-        "priority": data.get("priority"),
-        "storePaths": list(data.get("storePaths") or []),
+        "installable": installable,
+        "originalUrl": element.get("originalUrl"),
+        "attrPath": element.get("attrPath"),
+        "priority": element.get("priority"),
+        "storePaths": list(element.get("storePaths") or []),
+        "locked": locked,
     }
 
 
@@ -379,19 +484,16 @@ def new_state(host: str, manifest: Manifest, profile: str, managed: dict) -> dic
 
 def reconcile_state(state: dict, elements: dict) -> None:
     managed = state.setdefault("managed", {})
-    for installable in list(managed):
-        mapping = managed[installable]
-        name = mapping.get("element")
-        element = elements.get(name)
-        if element is None:
-            say(f"state: dropping '{name}' ({installable}); element is no longer installed")
-            del managed[installable]
-        elif not source_matches(element, mapping):
-            say(
-                f"warning: element '{name}' changed since the last sync;"
-                " leaving it installed and unmanaging it"
-            )
-            del managed[installable]
+    for name in list(managed):
+        mapping = managed[name]
+        if not isinstance(mapping, dict):
+            say(f"state: dropping '{name}' (not an object)")
+            del managed[name]
+        elif elements.get(name) is None:
+            say(f"state: dropping '{name}'; element is no longer installed")
+            del managed[name]
+        elif not source_matches(elements[name], mapping):
+            say(f"state: keeping '{name}' for repair (source changed)")
 
 
 def rebuild_state(
@@ -400,17 +502,38 @@ def rebuild_state(
     if announce:
         say(f"state: rebuilding from the profile ({reason})")
     managed = {}
-    used = set()
     for installable in manifest.expanded:
         name = expected_name(installable)
         element = elements.get(name)
-        if element is None or name in used:
+        if element is None or name in managed:
             continue
-        if norm_url(element.get("originalUrl")) != norm_url(expected_original_url(installable)):
+        if source_identity(element.get("originalUrl")) != source_identity(
+            expected_original_url(installable)
+        ):
             continue
-        used.add(name)
-        managed[installable] = element_mapping(name, element)
+        managed[name] = element_mapping(installable, element, None)
     return new_state(host, manifest, profile, managed)
+
+
+def migrate_v1_state(data: dict) -> dict:
+    managed = {}
+    for installable, mapping in (data.get("managed") or {}).items():
+        if not isinstance(mapping, dict):
+            continue
+        name = mapping.get("element")
+        if not isinstance(name, str) or not name:
+            name = expected_name(installable)
+        managed[name] = {
+            "installable": installable,
+            "originalUrl": mapping.get("originalUrl"),
+            "attrPath": mapping.get("attrPath"),
+            "priority": mapping.get("priority"),
+            "storePaths": list(mapping.get("storePaths") or []),
+            "locked": None,
+        }
+    data["version"] = STATE_VERSION
+    data["managed"] = managed
+    return data
 
 
 def load_state(
@@ -448,7 +571,7 @@ def load_state(
         die(f"state {path} was written by a newer ds (version {version}); refusing")
 
     reason = None
-    if version != STATE_VERSION:
+    if version not in (1, STATE_VERSION):
         reason = f"unsupported version {version!r}"
     elif data.get("host") != args.host:
         reason = f"host mismatch ({data.get('host')!r})"
@@ -466,6 +589,11 @@ def load_state(
         if write:
             write_state(path, state)
         return state, reason
+
+    if version == 1:
+        data = migrate_v1_state(data)
+        if backup:
+            backup_state(path, "v1 -> v2")
 
     reconcile_state(data, elements)
     if write:
@@ -524,28 +652,8 @@ def profile_upgrade(names: list[str], allow_unfree: bool, profile: str) -> None:
 
 
 # --------------------------------------------------------------------------
-# Adoption
-
-
-def find_unmanaged_element(elements: dict, paths: list[str], claimed: set[str]) -> str | None:
-    for name in sorted(elements):
-        if name in claimed:
-            continue
-        if covers(elements[name], paths):
-            return name
-    return None
-
-
-def find_element_for(elements: dict, paths: list[str], preferred: str, used: set[str]) -> str | None:
-    element = elements.get(preferred)
-    if element is not None and preferred not in used and covers(element, paths):
-        return preferred
-    for name in sorted(elements):
-        if name in used:
-            continue
-        if covers(elements[name], paths):
-            return name
-    return None
+# Legacy
+# --------------------------------------------------------------------------
 
 
 def legacy_elements(host: str, elements: dict) -> list[str]:
@@ -561,6 +669,18 @@ def legacy_elements(host: str, elements: dict) -> list[str]:
 # sync
 
 
+def declaration_map(manifest: Manifest) -> dict[str, str]:
+    """Element name -> installable, rejecting two declarations that share a name."""
+    names: dict[str, str] = {}
+    for installable in manifest.expanded:
+        name = expected_name(installable)
+        other = names.get(name)
+        if other is not None and other != installable:
+            die(f"declared installables '{other}' and '{installable}' both map to element '{name}'")
+        names[name] = installable
+    return names
+
+
 def migrate(args, manifest: Manifest, profile: str, elements: dict, path: Path) -> None:
     legacy = legacy_elements(args.host, elements)
     declared = manifest.expanded
@@ -568,27 +688,24 @@ def migrate(args, manifest: Manifest, profile: str, elements: dict, path: Path) 
         die("manifest declares no packages; refusing to migrate")
 
     say(f"legacy element(s) found: {', '.join(legacy)}")
-    resolved = {}
-    for installable in declared:
-        resolved[installable] = resolve(installable, manifest.allow_unfree)
+    declared_names = declaration_map(manifest)
 
-    names = {}
-    for installable in declared:
-        name = expected_name(installable)
-        other = names.get(name)
-        if other is not None and other != installable:
-            die(f"declared installables '{other}' and '{installable}' both map to element '{name}'")
-        names[name] = installable
+    resolved = {
+        installable: resolve(installable, manifest.allow_unfree) for installable in declared
+    }
 
-    non_legacy = {name: element for name, element in elements.items() if name not in legacy}
-    for installable in declared:
-        name = expected_name(installable)
-        element = non_legacy.get(name)
-        if element is not None and not covers(element, resolved[installable]):
-            die(
-                f"element '{name}' already exists with different store paths;"
-                " remove it or declare that exact ref"
-            )
+    remove = list(legacy)
+    for name, installable in declared_names.items():
+        element = elements.get(name)
+        if element is None or name in legacy:
+            continue
+        if covers(element, resolved[installable]) and not ref_drift(element, installable):
+            continue
+        say(
+            f"replacing '{name}' (installed from {norm_url(element.get('originalUrl'))})"
+            f" with {installable}"
+        )
+        remove.append(name)
 
     if args.dry_run:
         say(f"would migrate {', '.join(legacy)} -> {len(declared)} elements")
@@ -597,12 +714,18 @@ def migrate(args, manifest: Manifest, profile: str, elements: dict, path: Path) 
         return
 
     say(f"migrating {', '.join(legacy)} -> {len(declared)} elements")
+    add_list = [
+        installable
+        for name, installable in declared_names.items()
+        if name in remove or elements.get(name) is None
+    ]
     start_generation = generation(profile)
-    profile_remove(legacy, profile)
+    if remove:
+        profile_remove(remove, profile)
     try:
-        profile_add(declared, manifest.allow_unfree, profile)
+        profile_add(add_list, manifest.allow_unfree, profile)
     except DsError:
-        say("migration failed while adding packages; the legacy element(s) are already removed")
+        say("migration failed while adding packages; the removed element(s) are gone")
         restore = f"nix profile rollback --profile {profile}"
         if start_generation is not None:
             restore += f"   # back to generation {start_generation}"
@@ -610,16 +733,14 @@ def migrate(args, manifest: Manifest, profile: str, elements: dict, path: Path) 
         raise
 
     after = profile_list(profile)
-    used = set()
     managed = {}
     problems = []
-    for installable in declared:
-        name = find_element_for(after, resolved[installable], expected_name(installable), used)
-        if name is None:
+    for name, installable in declared_names.items():
+        element = after.get(name)
+        if element is None:
             problems.append(installable)
             continue
-        used.add(name)
-        managed[installable] = element_mapping(name, after[name])
+        managed[name] = element_mapping(installable, element, current_locked(installable))
 
     write_state(path, new_state(args.host, manifest, profile, managed))
     if problems:
@@ -629,147 +750,144 @@ def migrate(args, manifest: Manifest, profile: str, elements: dict, path: Path) 
 
 def sync_normal(args, manifest: Manifest, profile: str, elements: dict, path: Path, state: dict) -> None:
     declared = manifest.expanded
-    declared_set = set(declared)
+    declared_names = declaration_map(manifest)
     managed = state["managed"]
     prune = manifest.prune if args.prune is None else args.prune
 
-    healthy = {}
-    resolve_queue = []
-    refreshes = {}
-    for installable in declared:
-        mapping = managed.get(installable)
-        name = mapping.get("element") if mapping else None
-        element = elements.get(name) if name is not None else None
-        if element is None:
-            resolve_queue.append(installable)
-        elif ref_drift(element, installable):
-            refreshes[installable] = name
-            resolve_queue.append(installable)
-        else:
-            healthy[installable] = name
+    adds: dict[str, str] = {}
+    adopts: dict[str, str] = {}
+    refreshes: dict[str, str] = {}
+    replaces: dict[str, str] = {}
+    candidates: dict[str, str] = {}
+    skipped = 0
 
+    for name, installable in declared_names.items():
+        element = elements.get(name)
+        mapping = managed.get(name)
+        if element is None:
+            adds[name] = installable
+        elif mapping is not None and (
+            source_identity(element.get("originalUrl")) != source_identity(mapping.get("originalUrl"))
+            or mapping.get("installable") != installable
+            or not covers(element, mapping.get("storePaths") or [])
+        ):
+            refreshes[name] = installable
+        elif mapping is None:
+            if ref_drift(element, installable):
+                replaces[name] = installable
+            else:
+                adopts[name] = installable
+        elif args.frozen:
+            if not pin_of(installable) and not is_local_source(installable):
+                skipped += 1
+        elif not pin_of(installable) and not is_local_source(installable):
+            candidates[name] = installable
+
+    fingerprints: dict[str, str | None] = {}
+    stale: dict[str, str] = {}
+    for name, installable in candidates.items():
+        latest = locked_fingerprint(expected_original_url(installable))
+        fingerprints[name] = latest
+        if latest is not None and latest != managed[name].get("locked"):
+            stale[name] = installable
+
+    resolve_queue = [
+        *adds.values(),
+        *adopts.values(),
+        *refreshes.values(),
+        *replaces.values(),
+        *stale.values(),
+    ]
     resolved = {
         installable: resolve(installable, manifest.allow_unfree) for installable in resolve_queue
     }
 
-    claimed = set(healthy.values())
-    claimed.update(refreshes.values())
-    adopted = {}
-    adds = []
-    for installable in resolve_queue:
-        if installable in refreshes:
-            continue
-        name = find_unmanaged_element(elements, resolved[installable], claimed)
-        if name is not None:
-            if ref_drift(elements[name], installable):
-                refreshes[installable] = name
-                claimed.add(name)
-                continue
-            adopted[installable] = name
-            claimed.add(name)
-            continue
-        name = expected_name(installable)
-        element = elements.get(name)
-        if element is not None:
-            if name in claimed:
-                die(f"declared installables resolve to the same element '{name}'")
-            if not covers(element, resolved[installable]):
-                die(
-                    f"element '{name}' already exists with different store paths;"
-                    " remove it or declare that exact ref"
-                )
-            if ref_drift(element, installable):
-                refreshes[installable] = name
-                claimed.add(name)
-            else:
-                adopted[installable] = name
-                claimed.add(name)
-        else:
-            adds.append(installable)
+    for name, installable in list(adopts.items()):
+        if not covers(elements[name], resolved[installable]):
+            del adopts[name]
+            refreshes[name] = installable
+    for name, installable in stale.items():
+        if not covers(elements[name], resolved[installable]):
+            refreshes[name] = installable
 
-    extra = sorted(installable for installable in managed if installable not in declared_set)
+    extra = sorted(name for name in managed if name not in declared_names)
     removals = []
     left_installed = []
-    for installable in extra:
-        mapping = managed[installable]
+    for name in extra:
+        mapping = managed[name]
         if prune:
-            element = elements.get(mapping.get("element"))
-            if element is not None and source_matches(element, mapping):
-                removals.append(mapping["element"])
+            element = elements.get(name)
+            if element is not None and isinstance(mapping, dict) and source_matches(element, mapping):
+                removals.append(name)
             else:
-                say(
-                    f"warning: not pruning '{mapping.get('element')}';"
-                    " it changed since the last sync"
-                )
+                say(f"warning: not pruning '{name}'; it changed since the last sync")
         else:
-            left_installed.append(mapping["element"])
+            left_installed.append(name)
 
     if prune and not declared and managed and not args.yes:
         die("manifest declares no packages and prune would remove every managed element; pass --yes to confirm")
 
     if args.dry_run:
-        for installable, name in refreshes.items():
+        for name, installable in refreshes.items():
+            pin = pin_of(installable)
+            if pin:
+                say(f"would reinstall {name} at pin {pin} ({installable})")
+                continue
             say(
                 f"would refresh {name}: {norm_url(elements[name].get('originalUrl'))}"
+                f" -> latest ({installable})"
+            )
+        for name, installable in adds.items():
+            say(f"would add {name} <- {installable}")
+        for name, installable in replaces.items():
+            say(
+                f"would replace {name}: {norm_url(elements[name].get('originalUrl'))}"
                 f" -> {norm_url(expected_original_url(installable))}"
             )
-        for installable in adds:
-            say(f"would add {expected_name(installable)} <- {installable}")
-        for installable, name in adopted.items():
+        for name, installable in adopts.items():
             say(f"would adopt {name} for {installable}")
         for name in left_installed:
             say(f"would leave as ad-hoc: {name}")
         for name in removals:
             say(f"would prune: {name}")
-        if not (adds or adopted or left_installed or removals or refreshes):
+        if not (adds or adopts or replaces or left_installed or removals or refreshes):
             say("profile is already in sync")
+        if args.frozen and skipped:
+            say(f"note: skipped latest-check for {skipped} unpinned element(s) (--frozen)")
         return
 
-    refresh_names = list(dict.fromkeys(refreshes.values()))
+    refresh_names = list(refreshes) + list(replaces)
     if refresh_names:
         say(f"refreshing {len(refresh_names)} element(s): {', '.join(refresh_names)}")
-    remove_names = list(removals)
-    for name in refresh_names:
-        if name not in remove_names:
-            remove_names.append(name)
-
-    removed_any = False
+    if removals:
+        say(f"pruning {len(removals)} element(s): {', '.join(removals)}")
+    remove_names = list(dict.fromkeys([*removals, *refresh_names]))
     if remove_names:
-        if removals:
-            say(f"pruning {len(removals)} element(s): {', '.join(removals)}")
         profile_remove(remove_names, profile)
-        removed_any = True
-    adds.extend(installable for installable in refreshes if installable not in adds)
-    if adds:
-        say(f"adding {len(adds)} element(s)")
+
+    add_list = [*refreshes.values(), *replaces.values(), *adds.values()]
+    if add_list:
+        say(f"adding {len(add_list)} element(s)")
         try:
-            profile_add(adds, manifest.allow_unfree, profile)
+            profile_add(add_list, manifest.allow_unfree, profile)
         except DsError:
-            if removed_any:
+            if remove_names:
                 say(f"restore the previous profile with: nix profile rollback --profile {profile}")
             raise
 
     after = profile_list(profile)
     new_managed = {}
-    used = set()
     problems = []
-    for installable in declared:
-        name = None
-        if installable in healthy:
-            candidate = healthy[installable]
-            if after.get(candidate) is not None and candidate not in used:
-                name = candidate
-        if name is None and installable in resolved:
-            name = find_element_for(after, resolved[installable], expected_name(installable), used)
-        if name is None:
-            mapping = managed.get(installable)
-            if mapping and after.get(mapping["element"]) is not None and mapping["element"] not in used:
-                name = mapping["element"]
-        if name is None:
+    for name, installable in declared_names.items():
+        element = after.get(name)
+        if element is None:
             problems.append(installable)
             continue
-        used.add(name)
-        new_managed[installable] = element_mapping(name, after[name])
+        previous = None
+        if isinstance(managed.get(name), dict):
+            previous = managed[name].get("locked")
+        locked = current_locked(installable, fingerprints.get(name, previous), probe=not args.frozen)
+        new_managed[name] = element_mapping(installable, element, locked)
 
     write_state(path, new_state(args.host, manifest, profile, new_managed))
     for name in left_installed:
@@ -802,12 +920,9 @@ def cmd_sync(args) -> None:
 def select_targets(targets: list[str], manifest: Manifest, state: dict) -> list[str]:
     index: dict[str, set[str]] = {}
     for installable, raw in zip(manifest.expanded, manifest.raw):
-        keys = {installable, raw, expected_name(installable)}
-        mapping = state["managed"].get(installable)
-        if mapping:
-            keys.add(mapping.get("element"))
-        for key in keys:
-            index.setdefault(key, set()).add(installable)
+        name = expected_name(installable)
+        for key in {installable, raw, name}:
+            index.setdefault(key, set()).add(name)
 
     selected = []
     for target in targets:
@@ -816,11 +931,11 @@ def select_targets(targets: list[str], manifest: Manifest, state: dict) -> list[
             die(f"target '{target}' is not a declared package (ad-hoc elements are never updated)")
         if len(matches) > 1:
             die(f"target '{target}' is ambiguous: matches {', '.join(sorted(matches))}")
-        installable = next(iter(matches))
-        if installable not in state["managed"]:
+        name = next(iter(matches))
+        if name not in state["managed"]:
             die(f"'{target}' is declared but not installed; run: ds sync")
-        if installable not in selected:
-            selected.append(installable)
+        if name not in selected:
+            selected.append(name)
     return selected
 
 
@@ -845,38 +960,41 @@ def cmd_update(args) -> None:
         if args.targets:
             selected = select_targets(args.targets, manifest, state)
         else:
-            selected = [installable for installable in manifest.expanded if installable in state["managed"]]
+            selected = [
+                name for name, _ in declaration_map(manifest).items() if name in state["managed"]
+            ]
             for installable in manifest.expanded:
-                if installable not in state["managed"]:
+                if expected_name(installable) not in state["managed"]:
                     say(f"skipping {installable}: not installed (run: ds sync)")
 
+        declared_names = declaration_map(manifest)
         updatable = []
-        for installable in selected:
-            if is_locked(installable):
+        for name in selected:
+            installable = declared_names[name]
+            pin = pin_of(installable)
+            if pin:
                 say(
-                    f"warning: {installable} is pinned with ?rev=;"
+                    f"warning: {installable} is pinned ({pin});"
                     " nix profile upgrade will not move it"
                 )
                 continue
-            updatable.append(installable)
+            updatable.append(name)
 
         refreshes = {}
-        for installable in updatable:
-            mapping = state["managed"][installable]
-            name = mapping.get("element")
+        for name in updatable:
+            installable = declared_names[name]
             element = elements.get(name)
             if element is not None and ref_drift(element, installable):
-                refreshes[installable] = name
+                refreshes[name] = installable
 
         if not updatable:
             say("nothing to update")
             return
 
         if args.dry_run:
-            for installable in updatable:
-                mapping = state["managed"][installable]
-                name = mapping.get("element")
-                if installable in refreshes:
+            for name in updatable:
+                installable = declared_names[name]
+                if name in refreshes:
                     element = elements[name]
                     say(
                         f"would refresh {name}: {norm_url(element.get('originalUrl'))}"
@@ -884,7 +1002,7 @@ def cmd_update(args) -> None:
                     )
                     continue
                 new_paths = resolve(installable, manifest.allow_unfree)
-                old_paths = mapping.get("storePaths") or []
+                old_paths = state["managed"][name].get("storePaths") or []
                 if set(new_paths) == set(old_paths):
                     say(f"up to date: {name}")
                 else:
@@ -895,8 +1013,8 @@ def cmd_update(args) -> None:
             return
 
         if refreshes:
-            refresh_names = list(dict.fromkeys(refreshes.values()))
-            refresh_installables = list(refreshes)
+            refresh_names = list(refreshes)
+            refresh_installables = list(refreshes.values())
             say(f"refreshing {len(refresh_names)} element(s): {', '.join(refresh_names)}")
             profile_remove(refresh_names, profile)
             try:
@@ -907,13 +1025,14 @@ def cmd_update(args) -> None:
 
             elements = profile_list(profile)
             problems = []
-            for installable in refresh_installables:
-                name = expected_name(installable)
+            for name, installable in refreshes.items():
                 element = elements.get(name)
                 if element is None:
                     problems.append(installable)
                     continue
-                state["managed"][installable] = element_mapping(name, element)
+                state["managed"][name] = element_mapping(
+                    installable, element, current_locked(installable)
+                )
             if problems:
                 die(
                     "could not map refreshed element(s) for: "
@@ -922,25 +1041,23 @@ def cmd_update(args) -> None:
                 )
             write_state(path, state)
 
-        names = []
-        for installable in updatable:
-            name = state["managed"][installable]["element"]
-            if name not in names:
-                names.append(name)
+        names = [name for name in updatable if name in state["managed"]]
 
         say(f"upgrading {len(names)} element(s)")
         profile_upgrade(names, manifest.allow_unfree, profile)
 
         after = profile_list(profile)
-        for installable in updatable:
-            mapping = state["managed"][installable]
-            name = mapping["element"]
+        for name in updatable:
+            installable = declared_names[name]
+            previous = state["managed"][name].get("locked")
             element = after.get(name)
             if element is None:
                 say(f"warning: '{name}' disappeared after upgrade; dropping it from state")
-                del state["managed"][installable]
+                del state["managed"][name]
             else:
-                state["managed"][installable] = element_mapping(name, element)
+                state["managed"][name] = element_mapping(
+                    installable, element, current_locked(installable, previous)
+                )
         write_state(path, state)
         say(f"updated {len(names)} element(s)")
 
@@ -950,21 +1067,23 @@ def cmd_update(args) -> None:
 
 
 def classify(installable: str, elements: dict, state: dict, legacy: list[str]):
-    mapping = state["managed"].get(installable)
-    if mapping:
-        name = mapping.get("element")
-        element = elements.get(name)
-        if element is not None:
-            if source_matches(element, mapping):
-                return "managed", name, element
-            return "unmanaged", name, element
-
     name = expected_name(installable)
+    mapping = state["managed"].get(name)
     element = elements.get(name)
+    if (
+        mapping is not None
+        and mapping.get("installable") == installable
+        and element is not None
+        and source_matches(element, mapping)
+    ):
+        if pin_of(installable):
+            return "pinned", name, element
+        return "managed", name, element
+
     if element is not None:
         if name in legacy:
             return "legacy", name, element
-        if norm_url(element.get("originalUrl")) == norm_url(expected_original_url(installable)):
+        if not ref_drift(element, installable):
             return "adopted", name, element
         return "unmanaged", name, element
     if legacy:
@@ -1008,7 +1127,7 @@ def cmd_list(args) -> None:
             store = ((element or {}).get("storePaths") or ["-"])[0]
             print(f"  {status:<9} {name:<{width}} {version:<30} {store}")
 
-        mapped = {mapping.get("element") for mapping in state["managed"].values()}
+        mapped = set(state["managed"])
         mapped.update(expected_name(installable) for installable in manifest.expanded)
         ad_hoc = [name for name in sorted(elements) if name not in mapped and name not in legacy]
         print()
@@ -1032,12 +1151,12 @@ def cmd_status(args) -> None:
         legacy = legacy_elements(args.host, elements)
         gen = generation(profile)
 
-        counts = {"managed": 0, "adopted": 0, "missing": 0, "unmanaged": 0, "legacy": 0}
+        counts = {"managed": 0, "pinned": 0, "adopted": 0, "missing": 0, "unmanaged": 0, "legacy": 0}
         for installable in manifest.expanded:
             status, _, _ = classify(installable, elements, state, legacy)
             counts[status] += 1
 
-        mapped = {mapping.get("element") for mapping in state["managed"].values()}
+        mapped = set(state["managed"])
         mapped.update(expected_name(installable) for installable in manifest.expanded)
         ad_hoc = [name for name in elements if name not in mapped and name not in legacy]
 
@@ -1052,6 +1171,8 @@ def cmd_status(args) -> None:
         print(f"missing:   {counts['missing'] + counts['legacy']}")
         print(f"ad-hoc:    {len(ad_hoc)}")
         print(f"legacy:    {', '.join(legacy) if legacy else 'none'}")
+        if counts["pinned"]:
+            print(f"pinned:    {counts['pinned']}")
         if counts["adopted"]:
             print(f"adopted:   {counts['adopted']}")
         if counts["unmanaged"]:
@@ -1075,8 +1196,9 @@ def build_parser() -> argparse.ArgumentParser:
         sub.add_argument("--profile", required=True)
         return sub
 
-    sync = common(subparsers.add_parser("sync", help="install and prune declared packages"))
+    sync = common(subparsers.add_parser("sync", help="install and refresh declared packages"))
     sync.add_argument("--dry-run", action="store_true")
+    sync.add_argument("--frozen", action="store_true")
     prune = sync.add_mutually_exclusive_group()
     prune.add_argument("--prune", dest="prune", action="store_true", default=None)
     prune.add_argument("--no-prune", dest="prune", action="store_false")

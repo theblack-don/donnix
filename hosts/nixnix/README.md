@@ -23,7 +23,7 @@ dotfiles remain dcli-managed symlinks.
 
 ## Profile
 
-- `profile/hosts/nixnix.nix` declares 46 packages with `prune = true`, using
+- `profile.nix` declares 46 packages with `prune = true`, using
   `nixpkgs/nixpkgs-unstable` for bare names.
 - Local checkouts needed: `kwepaperpicker`, `gyro4u`, `umbriel-settings`,
   `dcli-bootc`, `kwelix`, `kineticwe`, and `firebot-nix` (plus `punktfunk`

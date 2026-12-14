@@ -4,12 +4,12 @@
 things with the same command:
 
 - the **user profile** — declared packages installed as one normal element per
-  package (`~/donnix/profile/hosts/<host>.nix`), and
+  package (`~/donnix/hosts/<host>/profile.nix`), and
 - the **system** — the NixOS flake at `~/donnix#<host>`.
 
 The default host is `DS_HOST`, then `--host`, then `hostname -s`. Each host has
 its own system config (`hosts/<host>/`) and its own profile manifest
-(`profile/hosts/<host>.nix`). There is no profile flake or profile lock.
+(`hosts/<host>/profile.nix`). There is no profile flake or profile lock.
 
 System commands only use `sudo` for activation. Everything that builds, and all
 profile commands, run as your user.
@@ -35,28 +35,43 @@ how the test-profile workflow runs cross-host. `--force` bypasses the guard
 everywhere and is meant for deliberate remote activation.
 
 Only the system lock (`~/donnix/flake.lock`) is shared by both hosts.
-`ds upgrade` moves it; profile packages have no lock.
+`ds upgrade` moves it; profile packages have no lock file of their own — `ds`
+fingerprints each source's own lock in state instead.
 
 ## Profile (no sudo)
 
 | Command | Does | Runs |
 | --- | --- | --- |
-| `ds`, `ds sync` | Install missing declared packages, refresh stale refs; prune managed extras per manifest | `nix profile add`, `nix profile remove` |
-| `ds sync --dry-run` | Resolve and report only; no profile write | `nix build --no-link` |
+| `ds`, `ds sync` | Install missing declared packages, refresh every unpinned element whose source moved; prune managed extras per manifest | `nix flake metadata`, `nix profile add`, `nix profile remove` |
+| `ds sync --dry-run` | Resolve and report only; no profile write | `nix flake metadata`, `nix build --no-link` |
+| `ds sync --frozen` | Repair only: skip the latest check for unpinned elements | `nix profile add`, `nix profile remove` |
 | `ds sync --prune` | Force pruning of managed packages no longer declared | as `ds sync` |
 | `ds sync --no-prune` | Keep those installed as ad-hoc | as `ds sync` |
 | `ds sync --rebuild-state` | Discard `ds` state and rebuild it from the profile | `nix profile list` |
 | `ds update [TARGET...]` | Upgrade managed elements; refresh selected stale refs first (default: all managed) | `nix profile upgrade`, `nix profile add`, `nix profile remove` |
 | `ds update --dry-run` | Resolve targets and report store-path changes | `nix build --no-link` |
 | `ds list` | Declared vs installed elements, plus ad-hoc elements | `nix profile list --json`, `nix eval` |
-| `ds status` | Counts: declared, managed, missing, ad-hoc, legacy | `nix profile list --json`, `nix eval` |
+| `ds status` | Counts: declared, managed, pinned, missing, ad-hoc, legacy | `nix profile list --json`, `nix eval` |
 
 Each declared installable is its own profile element. Bare names use the
 manifest's `nixpkgs` prefix (`nixpkgs/nixpkgs-unstable` for both hosts); a
 literal `nixpkgs#name` follows the global registry (`nix registry list`; use
-`nixpkgs/nixos-26.05#name` for system-release packages). `ds sync` refreshes
-elements whose `originalUrl` no longer matches the manifest ref (remove +
-re-add); `ds update` does the same for selected targets before upgrading.
+`nixpkgs/nixos-26.05#name` for system-release packages).
+
+`ds sync` brings every **unpinned** declaration to the latest resolution of that
+declaration: it fingerprints each source's own lock and only rebuilds an element
+whose lock moved. Branch prefixes (`nixpkgs/nixpkgs-unstable`,
+`nixpkgs/nixos-26.05`) are not pins. A declaration is pinned by a `?rev=<sha>`
+query, a 40-hex commit in the flake path (`github:o/r/<sha>#pkg`), a
+`?narHash=`/`tarball:` ref, or a pinned `nixpkgs =` prefix. Pinned elements are
+reinstalled only when broken, at the same pin. `ds update` re-resolves selected
+targets the same way before upgrading. `--frozen` skips the latest check
+entirely.
+
+`path:` and `git+file:` declarations are local sources: `ds sync` rebuilds them
+only when they are missing or their declared `ref` changed, so editing a local
+project does not create a profile generation per run. Use `ds update` to move
+them.
 
 `--prune`/`--no-prune` override the manifest's `prune` value for one run.
 `--yes` is only needed when `prune` would remove every managed element because
@@ -137,8 +152,10 @@ host deliberately.
 
 Both hosts share `~/donnix/flake.lock`, which pins nixpkgs to a commit. `ds
 upgrade` updates it; `ds update` does not. Profile packages are independent:
-bare names use the rolling `nixpkgs/nixpkgs-unstable` prefix, and `ds update`
-moves them.
+bare names use the rolling `nixpkgs/nixpkgs-unstable` prefix, and every
+unpinned declaration follows its source on `ds sync` (and `ds update`). Only an
+explicit pin (`?rev=`, a 40-hex commit, `?narHash=`, or a pinned `nixpkgs =`
+prefix) freezes a profile element.
 
 ### Refreshing does not move a pinned input
 
@@ -163,9 +180,11 @@ apply to `ds sync`/`update`/`list`.
 ### Ad-hoc elements
 
 `nix profile add` elements outside the declared set are reported by `ds list`
-and are never removed or upgraded. To promote one, add the exact ref to the
-manifest, remove the ad-hoc element, then run `ds sync` — otherwise sync aborts
-with the pre-add conflict message instead of silently creating a `name-1`.
+and are never removed or upgraded. To promote one, add its exact ref to the
+manifest and run `ds sync`: the element has a declared name, so sync replaces it
+from the declared source in place and reports `replacing '<name>' (installed
+from X) with Y`. Pruning only looks at names `ds` manages, so nothing ad-hoc is
+ever removed.
 
 ## Legacy aliases
 

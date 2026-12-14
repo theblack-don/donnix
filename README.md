@@ -8,10 +8,11 @@ layout for now.
   from `/etc/nixos` (do not regenerate); nixnix notes are in
   [hosts/nixnix/README.md](hosts/nixnix/README.md).
 - System packages: `hosts/<host>/packages.nix` (declarative).
-- User packages: declared per host in `profile/hosts/<host>.nix` and synced by
+- User packages: declared per host in `hosts/<host>/profile.nix` and synced by
   `ds`, with **one normal profile element per declared package**; see
   [docs/PROFILE.md](docs/PROFILE.md). Ad-hoc `nix profile add` elements still
-  work and are left alone. There is no profile flake or lock.
+  work and are left alone. There is no profile flake or lock file; `ds`
+  fingerprints each source's own lock in state.
 - Dotfiles: still symlinked from `~/.config/dcli/modules/{nixtop,nixnix}-dots/`;
   migration is deferred.
 
@@ -24,14 +25,14 @@ hosts/nixtop/
   hardware-configuration.nix  copied from /etc/nixos (do not regenerate)
   packages.nix                environment.systemPackages
   packages.txt                historical dcli reference list
+  profile.nix                 declared user installables for nixtop (edit, then ds)
 hosts/nixnix/
   configuration.nix           host entry module (Intel, NVIDIA, Steam, DMS)
   hardware-configuration.nix  copied from /etc/nixos (do not regenerate)
   packages.nix                environment.systemPackages
   packages.txt                historical dcli reference list
   README.md                   host notes and cutover status
-profile/hosts/nixtop.nix      declared user installables for nixtop (edit, then ds)
-profile/hosts/nixnix.nix      declared user installables for nixnix (46, prune = true)
+  profile.nix                 declared user installables for nixnix (46, prune = true)
 scripts/ds                    `ds`: sync profile packages, build/switch system, upgrade
 scripts/ds_profile.py         profile logic: manifest, state, resolve, add/prune
 modules/
@@ -87,8 +88,9 @@ ds upgrade                    # system lock, system build, profile update, switc
 nix flake update nixpkgs
 
 # sync declared user-profile packages
-ds                            # install missing declarations
-ds update                     # upgrade managed elements
+ds                            # install missing declarations, refresh moved sources
+ds sync --frozen              # repair only; skip the latest check
+ds update                     # upgrade managed elements (also moves local path: sources)
 
 # where things stand
 ds status
@@ -102,19 +104,24 @@ ds rollback system
 
 User packages come in two flavours:
 
-- **Declared** — listed in `profile/hosts/<host>.nix` and synced by `ds` as one
+- **Declared** — listed in `hosts/<host>/profile.nix` and synced by `ds` as one
   element per package. Bare names mean `nixpkgs/nixpkgs-unstable#<name>`; a
   literal `nixpkgs#<name>` follows the global registry (`nix registry list`;
-  use `nixpkgs/nixos-26.05#<name>` for system-release packages).
+  use `nixpkgs/nixos-26.05#<name>` for system-release packages). Every unpinned
+  declaration follows its source on `ds sync`; pin one with `?rev=<sha>`, a
+  40-hex commit in the flake path, `?narHash=`/`tarball:`, or a pinned
+  `nixpkgs =` prefix. Branch names (`nixpkgs-unstable`, `nixos-26.05`) are not
+  pins. Local `path:`/`git+file:` sources only move on `ds update`.
 - **Ad-hoc** — added directly with `nix profile add`; `ds` never removes or
   upgrades them.
 
 ```bash
-ds sync            # install missing declared packages, prune per manifest
+ds sync            # install missing declarations, refresh moved sources, prune per manifest
 ds sync --dry-run  # resolve and report; never writes the profile
+ds sync --frozen   # repair only: skip the latest check for unpinned elements
 ds sync --prune    # force prune; --no-prune keeps extras as ad-hoc
 ds sync --rebuild-state
-ds update          # upgrade every managed element
+ds update          # upgrade every managed element (moves local path: sources)
 ds update helix    # upgrade selected element/installable
 ds list            # declared vs installed elements, plus ad-hoc elements
 nix profile add nixpkgs#somepkg        # ad-hoc, left alone by ds
@@ -133,9 +140,9 @@ and rollback caveats: [docs/COMMANDS.md](docs/COMMANDS.md). Use
 that host (or pass `--force`).
 
 To promote an ad-hoc package, add its exact installable to
-`profile/hosts/<host>.nix`, remove the ad-hoc element, then run `ds sync` —
-don't leave both, because sync aborts with a conflict instead of creating a
-`name-1`. Adoption, state, and prune details are in
+`hosts/<host>/profile.nix` and run `ds sync` — the element has a declared name,
+so sync replaces it in place from the declared source (it prints
+`replacing '<name>'`). Adoption, state, and prune details are in
 [docs/PROFILE.md](docs/PROFILE.md).
 
 `nix profile remove`/`upgrade` expect element names from `nix profile list`,
