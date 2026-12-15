@@ -1,0 +1,250 @@
+// Niri config for my.compositors.niri.
+// Mirrors the Umbriel monitors, workspaces, keybinds and Noctalia setup on nixnix.
+
+input {
+    keyboard {
+        xkb {
+            layout "us"
+        }
+        numlock
+    }
+
+    touchpad {
+        tap
+        dwt
+        drag-lock
+    }
+
+    focus-follows-mouse max-scroll-amount="0%"
+    warp-mouse-to-focus
+}
+
+cursor {
+    xcursor-theme "Bibata-Modern-Ice"
+    xcursor-size 24
+}
+
+output "DP-1" {
+    mode "3440x1440@144.001"
+    scale 1
+    position x=1920 y=1420
+}
+
+output "DP-2" {
+    mode "3440x1440@144.001"
+    scale 1
+    position x=5360 y=1426
+}
+
+output "HDMI-A-1" {
+    scale 1
+    position x=4999 y=346
+}
+
+layout {
+    gaps 8
+    center-focused-column "on-overflow"
+
+    preset-column-widths {
+        proportion 0.4
+        proportion 0.5
+        proportion 0.667
+        proportion 1.0
+    }
+
+    default-column-width { proportion 0.4; }
+
+    focus-ring {
+        width 2
+        active-color "#82d3e0"
+        inactive-color "#3f484a"
+    }
+
+    border {
+        off
+    }
+
+    shadow {
+        on
+        softness 30
+        spread 5
+        offset x=0 y=5
+        color "#00000070"
+    }
+
+    struts {
+        left 0
+        right 0
+        top 0
+        bottom 0
+    }
+}
+
+// Card-suit workspaces for DP-1 and DP-2; HDMI-A-1 stays dynamic.
+workspace "♛" { open-on-output "DP-1" }
+workspace "♦" { open-on-output "DP-1" }
+workspace "♠" { open-on-output "DP-1" }
+workspace "♣" { open-on-output "DP-1" }
+workspace "♥" { open-on-output "DP-1" }
+workspace "♚" { open-on-output "DP-1" }
+
+workspace "♛²" { open-on-output "DP-2" }
+workspace "♦²" { open-on-output "DP-2" }
+workspace "♠²" { open-on-output "DP-2" }
+workspace "♣²" { open-on-output "DP-2" }
+workspace "♥²" { open-on-output "DP-2" }
+workspace "♚²" { open-on-output "DP-2" }
+
+spawn-at-startup "noctalia"
+spawn-at-startup "kwepaperpicker"
+spawn-at-startup "vesktop"
+
+hotkey-overlay {
+    skip-at-startup
+}
+
+debug {
+    honor-xdg-activation-with-invalid-serial
+}
+
+window-rule {
+    geometry-corner-radius 6
+    clip-to-geometry true
+}
+
+window-rule {
+    match app-id=r#"^kitty$"#
+    open-floating true
+    default-column-width { fixed 1066; }
+    default-window-height { fixed 587; }
+}
+
+window-rule {
+    match app-id=r#"^dev\.noctalia\.Noctalia$"#
+    open-floating true
+    default-column-width { fixed 1020; }
+    default-window-height { fixed 900; }
+}
+
+binds {
+    // Noctalia shell
+    Super+Space repeat=false { spawn-sh "noctalia msg panel-toggle launcher"; }
+    Super+Shift+C repeat=false { spawn-sh "noctalia msg panel-toggle clipboard"; }
+    Super+Shift+W repeat=false { spawn-sh "noctalia msg panel-toggle wallpaper"; }
+    Super+Alt+S repeat=false { spawn-sh "noctalia msg settings-toggle"; }
+    Super+Alt+R repeat=false { spawn-sh "noctalia msg config-reload"; }
+    Super+Shift+B repeat=false { spawn-sh "noctalia msg bar-toggle"; }
+    Super+Shift+D repeat=false { spawn-sh "noctalia msg dock-toggle"; }
+    Super+Alt+W repeat=false { spawn-sh "noctalia msg panel-toggle theblackdon/theme-switcher:wallpapers"; }
+    Super+R repeat=false { spawn-sh "noctalia msg plugin theblackdon/theme-switcher:wallpaper-ipc all next"; }
+    Alt+Tab repeat=false { spawn-sh "noctalia msg window-switcher hold"; }
+    Alt+Shift+Tab repeat=false { spawn-sh "noctalia msg window-switcher hold reverse"; }
+    Super+L repeat=false { spawn-sh "noctalia msg session lock"; }
+    Ctrl+Alt+Delete repeat=false { spawn-sh "noctalia msg panel-toggle session"; }
+    Super+H repeat=false { spawn "herdr-app"; }
+    Super+Alt+D repeat=false { spawn "gyro4u"; }
+
+    // Applications
+    Super+Return repeat=false { spawn "kitty"; }
+    Super+Ctrl+T repeat=false { spawn "kitty"; }
+    Super+T repeat=false { spawn "ghostty" "--gtk-single-instance=true"; }
+    Super+Z repeat=false { spawn-sh "/home/don/.local/bin/ghostty --title=TuiOS --class=com.tuios.TuiOS -e /home/don/.nix-profile/bin/tuios"; }
+    Super+F repeat=false { spawn "lgl-luciole"; }
+    Super+S repeat=false { spawn "steam"; }
+    Super+D repeat=false { spawn-sh "flatpak run com.discordapp.Discord"; }
+    Super+B repeat=false { spawn "helium" "--enable-features=VaapiVideoDecoder,PlatformHEVCDecoderSupport"; }
+    Super+O repeat=false { spawn-sh "/run/current-system/sw/bin/flatpak run --branch=stable --arch=x86_64 --command=obs com.obsproject.Studio"; }
+    Super+V repeat=false { spawn "/home/don/.local/bin/veadotube-mini"; }
+    Super+G repeat=false { spawn "Telegram"; }
+    Super+Shift+F repeat=false { spawn "firebotv5"; }
+    Super+Alt+E repeat=false { spawn "lgl-emoji-picker"; }
+    Super+Alt+V repeat=false { spawn "kitty" "-e" "vm-curator"; }
+    Super+Ctrl+W repeat=false { spawn "lgl-papercutter"; }
+    Ctrl+Alt+F repeat=false { spawn "/home/don/Documents/fifine-control-deck-0.12.8-x86_64.AppImage"; }
+
+    // Custom commands
+    Super+Ctrl+F repeat=false { spawn "kitty" "--hold" "fastfetch"; }
+    Super+Shift+X repeat=false { spawn "ghostty" "--wait-after-command" "-e" "ki"; }
+    Super+Alt+F repeat=false { spawn "ghostty" "--wait-after-command" "-e" "fastfetch"; }
+    Super+Alt+K repeat=false { spawn "ghostty" "-e" "kx"; }
+    Alt+Shift+W repeat=false { spawn "kwepaperpicker" "toggle"; }
+    Ctrl+Alt+Shift+W repeat=false { spawn "kwepaperpicker"; }
+    Super+Shift+S repeat=false { spawn-sh "noctalia msg screenshot-region"; }
+
+    // Screenshots
+    Print { spawn-sh "noctalia msg screenshot-fullscreen"; }
+    Shift+Print { spawn-sh "noctalia msg screenshot-region"; }
+    Alt+Print { spawn-sh "noctalia msg screenshot-window"; }
+    Super+Shift+A repeat=false { spawn-sh "noctalia msg screenshot-annotate"; }
+    Super+Ctrl+A repeat=false { spawn-sh "noctalia msg annotate"; }
+
+    // Window and tiling
+    Super+Left { focus-column-left; }
+    Super+Down { focus-window-down; }
+    Super+Up { focus-window-up; }
+    Super+Right { focus-column-right; }
+    Super+Shift+Left { swap-window-left; }
+    Super+Shift+Down { move-window-down; }
+    Super+Shift+Up { move-window-up; }
+    Super+Shift+Right { swap-window-right; }
+    Super+C { consume-window-into-column; }
+    Super+E { consume-or-expel-window-left; }
+    Super+W repeat=false { toggle-window-floating; }
+    Alt+Space repeat=false { switch-preset-column-width; }
+    Super+Q repeat=false { close-window; }
+    Alt+F repeat=false { fullscreen-window; }
+    Super+Page_Up repeat=false { maximize-window-to-edges; }
+    Super+X repeat=false { toggle-overview; }
+    Super+Alt+X repeat=false { toggle-overview; }
+    Super+Shift+Escape allow-inhibiting=false { toggle-keyboard-shortcuts-inhibit; }
+    // Minimize, pin, kill, show desktop, master-count, layout toggle, scratchpads
+    // and zoom have no direct Niri actions.
+
+    // Workspaces and outputs
+    Super+1 { focus-workspace 1; }
+    Super+2 { focus-workspace 2; }
+    Super+3 { focus-workspace 3; }
+    Super+4 { focus-workspace 4; }
+    Super+5 { focus-workspace 5; }
+    Super+6 { focus-workspace 6; }
+    Super+7 { focus-workspace 7; }
+    Super+8 { focus-workspace 8; }
+    Super+9 { focus-workspace 9; }
+    Super+Shift+1 { move-window-to-workspace 1; }
+    Super+Shift+2 { move-window-to-workspace 2; }
+    Super+Shift+3 { move-window-to-workspace 3; }
+    Super+Shift+4 { move-window-to-workspace 4; }
+    Super+Shift+5 { move-window-to-workspace 5; }
+    Super+Shift+6 { move-window-to-workspace 6; }
+    Super+Shift+7 { move-window-to-workspace 7; }
+    Super+Shift+8 { move-window-to-workspace 8; }
+    Super+Shift+9 { move-window-to-workspace 9; }
+    Super+Ctrl+Down { focus-workspace-down; }
+    Super+Ctrl+Up { focus-workspace-up; }
+    Super+WheelScrollUp cooldown-ms=150 { focus-workspace-up; }
+    Super+WheelScrollDown cooldown-ms=150 { focus-workspace-down; }
+    Super+Alt+WheelScrollUp cooldown-ms=150 { move-window-to-workspace-up; }
+    Super+Alt+WheelScrollDown cooldown-ms=150 { move-window-to-workspace-down; }
+    Super+Ctrl+Alt+Down { move-window-to-workspace-down; }
+    Super+Ctrl+Alt+Up { move-window-to-workspace-up; }
+    Super+Ctrl+Left { focus-monitor-left; }
+    Super+Ctrl+Right { focus-monitor-right; }
+    Super+Ctrl+Shift+Left { move-column-to-monitor-left; }
+    Super+Ctrl+Shift+Right { move-column-to-monitor-right; }
+
+    // Media, volume and brightness (routed through Noctalia OSDs)
+    XF86AudioRaiseVolume allow-when-locked=true { spawn-sh "noctalia msg volume-up"; }
+    XF86AudioLowerVolume allow-when-locked=true { spawn-sh "noctalia msg volume-down"; }
+    XF86AudioMute allow-when-locked=true repeat=false { spawn-sh "noctalia msg volume-mute"; }
+    XF86AudioMicMute allow-when-locked=true repeat=false { spawn-sh "noctalia msg mic-mute"; }
+    XF86AudioPlay allow-when-locked=true repeat=false { spawn-sh "noctalia msg media toggle"; }
+    XF86AudioNext allow-when-locked=true { spawn-sh "noctalia msg media next"; }
+    XF86AudioPrev allow-when-locked=true { spawn-sh "noctalia msg media previous"; }
+    XF86AudioStop allow-when-locked=true repeat=false { spawn-sh "noctalia msg media stop"; }
+    Shift+XF86AudioRaiseVolume allow-when-locked=true { spawn-sh "noctalia msg volume-up 1"; }
+    Shift+XF86AudioLowerVolume allow-when-locked=true { spawn-sh "noctalia msg volume-down 1"; }
+    XF86MonBrightnessUp allow-when-locked=true { spawn-sh "noctalia msg brightness-up"; }
+    XF86MonBrightnessDown allow-when-locked=true { spawn-sh "noctalia msg brightness-down"; }
+}
+
+include optional=true "noctalia.kdl"

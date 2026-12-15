@@ -14,7 +14,8 @@ layout for now.
   work and are left alone. There is no profile flake or lock file; `ds`
   fingerprints each source's own lock in state.
 - Dotfiles: still symlinked from `~/.config/dcli/modules/{nixtop,nixnix}-dots/`;
-  migration is deferred.
+  migration is deferred. Compositor dotfiles (`hypr`, `niri`, `mango`) are
+  repo-managed plain files installed by `modules/compositors`.
 
 ## Layout
 
@@ -41,6 +42,7 @@ modules/
   kineticwe.nix               KineticWE sessions + noctalia greeter
   umbriel.nix                 Umbriel compositor + portal routing
   noc-x.nix                   Noc-X package, bspwm session, sxhkd keybinds
+  compositors/                Hyprland, Niri, MangoWM modules + static dotfiles
   gaming.nix                  Steam + Millennium, GameMode, nested gamescope Big Picture
 scripts/kineticwe/            copied dcli module scripts (manual use, see docs)
 docs/
@@ -154,8 +156,11 @@ adding.
 
 - **Do not run `dcli sync`.** It would regenerate `~/.config/dcli/nixos/` and
   run `nixos-rebuild switch` from the old module.
-- Dotfiles are unchanged and still dcli-managed symlinks; edit the source files
-  directly. Migration is deferred.
+- Most dotfiles are unchanged and still dcli-managed symlinks. Compositor
+  dotfiles under `~/.config/{hypr,niri,mango}` are symlinks into
+  `modules/compositors/dotfiles/` (see
+  [modules/compositors/README.md](modules/compositors/README.md)).
+  Back up `~/.config/mango` before the first switch.
 - `/etc/nixos` is untouched for now. Retiring it is a later, separate step.
 - The local `punktfunk` input is dirty-tree aware only with
   `--override-input punktfunk path:/home/don/Projects/punktfunk`.

@@ -9,6 +9,8 @@
     ../../modules/kineticwe.nix
     ../../modules/umbriel.nix
     ../../modules/noc-x.nix
+    # Compositors stay disabled here; shared dotfiles use the nixnix layout.
+    ../../modules/compositors
     ../../modules/gaming.nix
   ];
 

@@ -1,7 +1,8 @@
 # nixnix host
 
 Live NixOS host built from `~/donnix#nixnix`. Ports the dcli nixnix config;
-dotfiles remain dcli-managed symlinks.
+most dotfiles remain dcli-managed symlinks, while compositor dotfiles live in
+`modules/compositors/dotfiles/`.
 
 ## Hardware
 
@@ -20,6 +21,11 @@ dotfiles remain dcli-managed symlinks.
 - Shared modules cover fish, AppImage, ydotool, udev rules, flatpak, luciole,
   punktfunk client, podman, tailscale, tuned, scx-loader, and the rest of the
   dcli nixnix system config.
+- Hyprland, Niri and MangoWM are enabled via `my.compositors.*` (sessions
+  share the Umbriel monitors/workspaces/keybinds/Noctalia setup and XDG
+  portal routing; see
+  [modules/compositors/README.md](../../modules/compositors/README.md) for
+  known deviations). Mango uses 0.18.5 from `nixpkgs-unstable`.
 
 ## Profile
 
@@ -53,8 +59,10 @@ ds list
 
 ## Notes
 
-- Dotfiles stay dcli symlinks (`~/.config/dcli/modules/nixnix-dots/`). Do not
-  run `dcli sync` or delete `~/.config/dcli`; dcli would rewrite
+- Compositor dotfiles (`~/.config/{hypr,niri,mango}`) are now repo symlinks
+  managed by `modules/compositors`; back up `~/.config/mango` before switching.
+  Other dotfiles stay dcli symlinks (`~/.config/dcli/modules/nixnix-dots/`).
+  Do not run `dcli sync` or delete `~/.config/dcli`; dcli would rewrite
   `~/.config/dcli/nixos/` and switch from the old module.
 - The flake pins `punktfunk` at `main`; the live dcli config used
   `feat/host-kineticwe`. Check the client behavior after switching.
