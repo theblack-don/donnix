@@ -41,6 +41,7 @@ modules/
   kineticwe.nix               KineticWE sessions + noctalia greeter
   umbriel.nix                 Umbriel compositor + portal routing
   noc-x.nix                   Noc-X package, bspwm session, sxhkd keybinds
+  gaming.nix                  Steam + Millennium, GameMode, nested gamescope Big Picture
 scripts/kineticwe/            copied dcli module scripts (manual use, see docs)
 docs/
   COMMANDS.md                 every ds command: profile, system, upgrade, rollback

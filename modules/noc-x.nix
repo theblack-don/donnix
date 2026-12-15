@@ -18,6 +18,8 @@ let
   });
 
   bspwmrc = pkgs.writeShellScript "bspwmrc" ''
+    printf 'Xcursor.theme: Bibata-Modern-Ice\nXcursor.size: 24\n' | ${pkgs.xrdb}/bin/xrdb -merge
+    ${pkgs.xsetroot}/bin/xsetroot -xcf ${pkgs.bibata-cursors}/share/icons/Bibata-Modern-Ice/cursors/left_ptr 24
     for m in $(bspc query -M --names); do
         bspc monitor "$m" -d 1 2 3 4 5 6 7 8 9
     done
@@ -214,6 +216,7 @@ let
     if [ -f "$HOME/.profile" ]; then . "$HOME/.profile"; fi
     export XDG_SESSION_TYPE=x11 XDG_SESSION_DESKTOP=bspwm XDG_CURRENT_DESKTOP=bspwm
     export XAUTHORITY="''${XAUTHORITY:-$HOME/.Xauthority}"
+    export XCURSOR_THEME=Bibata-Modern-Ice XCURSOR_SIZE=24
     unset WAYLAND_DISPLAY WAYLAND_SOCKET
     exec ${pkgs.xinit}/bin/startx
   '';

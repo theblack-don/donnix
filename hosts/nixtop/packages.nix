@@ -13,7 +13,7 @@
     smartmontools
     wtype
     playerctl
-    (python3.withPackages (ps: [ ps.dbus-python ps.pygobject3 ]))
+    (python3.withPackages (ps: [ ps.dbus-python ps.pygobject3 ps.xlib ]))
     telegram-desktop
     nemo-fileroller
     kdePackages.ark
