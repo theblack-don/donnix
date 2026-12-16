@@ -31,9 +31,9 @@ in
   # Use latest kernel.
   boot.kernelPackages = pkgs.linuxPackages_latest;
 
-  # Intel VT-x needs firmware support; load kvm-intel explicitly (installer omitted it).
+  # AMD-V needs firmware support; load kvm-amd explicitly (installer omitted it).
   # uhid backs gyro4u's virtual DualSense.
-  boot.kernelModules = [ "kvm-intel" "uhid" ];
+  boot.kernelModules = [ "kvm-amd" "uhid" ];
 
   # /dev/uinput for virtual gamepad/keyboard/mouse output.
   hardware.uinput.enable = true;
@@ -59,19 +59,22 @@ in
     '')
   ];
 
-  # NVIDIA RTX 4070; 615+ requires open kernel modules.
+  # Hybrid AMD/NVIDIA: RTX 3050 Ti at 0000:01:00.0, Radeon 680M at
+  # 0000:34:00.0. The MUX is currently discrete; switch to Hybrid in BIOS
+  # before expecting dGPU runtime suspend.
+  hardware.graphics.enable = true;
   services.xserver.videoDrivers = [ "nvidia" ];
   hardware.nvidia = {
     open = true;
     modesetting.enable = true;
-    # Latest available; hashes from nixpkgs master's production branch.
-    package = config.boot.kernelPackages.nvidiaPackages.mkDriver {
-      version = "620.85.02";
-      sha256_64bit = "sha256-fk2KHmkMo9S5vVZQ0ZRQuGTvlw600Kizp038uEOV5TQ=";
-      sha256_aarch64 = "sha256-h30YwEDEoCJG7wpY3zQ9xgajWTrbn8NCvEnm/Tb4vfI=";
-      openSha256 = "sha256-pMAfJikevW482raBJdRBfqMwP9tJemA2znTVJRumPCo=";
-      settingsSha256 = "sha256-FNI2CPrH4Bwde4lHH4jiR8veuZLkz9mzJqnYfRRkMws=";
-      persistencedSha256 = "sha256-VpnStvOPKS7teaUY3enObBuDSaS4F1p71ZyXBV8T8as=";
+    powerManagement.enable = true;
+    powerManagement.finegrained = true;
+
+    prime = {
+      offload.enable = true;
+      offload.enableOffloadCmd = true;
+      nvidiaBusId = "PCI:1:0:0"; # 0000:01:00.0
+      amdgpuBusId = "PCI:52:0:0"; # 0000:34:00.0, 0x34 decimal = 52
     };
   };
 
@@ -110,7 +113,7 @@ in
   users.users.don = {
     isNormalUser = true;
     description = "don";
-    extraGroups = [ "networkmanager" "wheel" ];
+    extraGroups = [ "networkmanager" "wheel" "video" "render" ];
   };
 
   # Allow unfree packages.
