@@ -1,5 +1,5 @@
 {
-  description = "donnix — NixOS configuration for nixtop and nixnix";
+  description = "donnix — NixOS configuration for nixnixlinux and nixnix";
 
   inputs = {
     # nixos-26.05, pinned to the revision currently running on nixnix.
@@ -36,7 +36,7 @@
       };
     in {
       nixosConfigurations = {
-        nixtop = mkHost "nixtop";
+        nixnixlinux = mkHost "nixnixlinux";
         nixnix = mkHost "nixnix";
       };
     };

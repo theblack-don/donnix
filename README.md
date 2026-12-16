@@ -1,6 +1,6 @@
 # donnix
 
-Flake-based NixOS configuration for **nixtop** and **nixnix** (x86_64-linux).
+Flake-based NixOS configuration for **nixnixlinux** and **nixnix** (x86_64-linux).
 Replaces dcli's system and package management; dotfiles remain on the old dcli
 layout for now.
 
@@ -20,13 +20,13 @@ layout for now.
 ## Layout
 
 ```text
-flake.nix                     inputs + nixosConfigurations.nixtop/nixnix
-hosts/nixtop/
+flake.nix                     inputs + nixosConfigurations.nixnixlinux/nixnix
+hosts/nixnixlinux/
   configuration.nix           host entry module (boot, identity, locale)
   hardware-configuration.nix  copied from /etc/nixos (do not regenerate)
   packages.nix                environment.systemPackages
   packages.txt                historical dcli reference list
-  profile.nix                 declared user installables for nixtop (edit, then ds)
+  profile.nix                 declared user installables for nixnixlinux (edit, then ds)
 hosts/nixnix/
   configuration.nix           host entry module (Intel, NVIDIA, Steam, DMS)
   hardware-configuration.nix  copied from /etc/nixos (do not regenerate)
@@ -62,17 +62,17 @@ cd ~/donnix
 git init && git add -A        # flakes only see tracked files
 nix flake lock
 git add flake.lock            # untracked files are invisible to the flake
-nixos-rebuild build --flake .#nixtop
+nixos-rebuild build --flake .#nixnixlinux
 nix store diff-closures /run/current-system ./result
-nixos-rebuild dry-activate --flake .#nixtop
-sudo nixos-rebuild switch --flake /home/don/donnix#nixtop
+nixos-rebuild dry-activate --flake .#nixnixlinux
+sudo nixos-rebuild switch --flake /home/don/donnix#nixnixlinux
 ```
 
 ## Daily use
 
 ```bash
 # rebuild after editing
-sudo nixos-rebuild switch --flake /home/don/donnix#nixtop
+sudo nixos-rebuild switch --flake /home/don/donnix#nixnixlinux
 ds switch                     # same thing, shorter
 
 # build and inspect without activating
@@ -84,7 +84,7 @@ ds --host nixnix build
 
 # update every input, then rebuild
 nix flake update
-sudo nixos-rebuild switch --flake /home/don/donnix#nixtop
+sudo nixos-rebuild switch --flake /home/don/donnix#nixnixlinux
 ds upgrade                    # system lock, system build, profile update, switch
 
 # update one input only
@@ -131,7 +131,7 @@ nix profile add nixpkgs#somepkg        # ad-hoc, left alone by ds
 nix profile remove <element-name>
 ```
 
-Each host's manifest also sets `allowUnfree` and `prune` (nixtop: `false`,
+Each host's manifest also sets `allowUnfree` and `prune` (nixnixlinux: `false`,
 nixnix: `true`). A legacy `<host>-env` or `don-env` element is migrated
 automatically on the first `ds sync`/`ds update`; other ad-hoc elements such as
 `ghc` are left in place (`herdr-core` is now declared on nixnix).

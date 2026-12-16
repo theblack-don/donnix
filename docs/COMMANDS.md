@@ -27,7 +27,7 @@ profile commands, run as your user.
 | `DS_HOST=HOST ds ...` | Same, via environment (takes precedence over `--host`) |
 | `--force` | Skip the local-host activation guard |
 
-Everything except `build` is guarded: `ds switch --host nixnix` on nixtop
+Everything except `build` is guarded: `ds switch --host nixnix` on nixnixlinux
 refuses with an error instead of activating the wrong machine. `ds build
 --host nixnix` is allowed, so one host can build the other. Profile commands
 (`sync`/`update`/`list`/`status`) with `--profile` also skip the guard, which is

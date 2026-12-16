@@ -46,7 +46,7 @@ nix store diff-closures /run/current-system ./result
 ds switch
 ```
 
-From nixtop only the build is allowed: `ds --host nixnix build`. Switch and
+From nixnixlinux only the build is allowed: `ds --host nixnix build`. Switch and
 profile commands must run on nixnix (or pass `--force` deliberately).
 
 After switching, sync the profile:

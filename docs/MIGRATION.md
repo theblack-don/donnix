@@ -27,9 +27,9 @@ git status          # confirm nothing unexpected is staged
 cd ~/donnix
 nix flake lock
 git add flake.lock        # untracked files are invisible to the flake
-nixos-rebuild build --flake .#nixtop
+nixos-rebuild build --flake .#nixnixlinux
 nix store diff-closures /run/current-system ./result
-nixos-rebuild dry-activate --flake .#nixtop
+nixos-rebuild dry-activate --flake .#nixnixlinux
 ```
 
 Review the closure diff for unexpected removals before activating. `dry-activate`
@@ -42,7 +42,7 @@ must complete without eval errors.
   `~/Projects/punktfunk` are ignored. To test a dirty tree:
 
   ```bash
-  nixos-rebuild build --flake .#nixtop \
+  nixos-rebuild build --flake .#nixnixlinux \
     --override-input punktfunk path:/home/don/Projects/punktfunk
   ```
 
@@ -53,12 +53,12 @@ must complete without eval errors.
 ## Phase 2 — switch
 
 ```bash
-sudo nixos-rebuild switch --flake /home/don/donnix#nixtop
+sudo nixos-rebuild switch --flake /home/don/donnix#nixnixlinux
 ```
 
 If root evaluation of the local `punktfunk` input fails with a git
 "dubious ownership" error, use `nixos-rebuild switch --flake
-/home/don/donnix#nixtop --sudo` (builds as your user, then activates), or add
+/home/don/donnix#nixnixlinux --sudo` (builds as your user, then activates), or add
 the repo to root's `safe.directory`.
 
 Rollback if anything is wrong:
@@ -88,7 +88,7 @@ nothing), removes the legacy element(s), adds all declarations in one
 `ghc` and other ad-hoc elements are untouched.
 
 The expected element set is exactly the manifest at
-`hosts/nixtop/profile.nix`: 37 elements at the time of writing, plus the
+`hosts/nixnixlinux/profile.nix`: 37 elements at the time of writing, plus the
 pre-existing ad-hoc `ghc`. On nixnix the set is 46 elements from
 `hosts/nixnix/profile.nix` (prune on); see
 [../hosts/nixnix/README.md](../hosts/nixnix/README.md).
@@ -102,9 +102,9 @@ nix profile rollback --profile ~/.local/state/nix/profiles/profile
 `ds update` detects legacy elements too, so a plain `ds sync` is enough. See
 [PROFILE.md](PROFILE.md#automatic-migration).
 
-## nixtop prefix change (nixpkgs-unstable)
+## nixnixlinux prefix change (nixpkgs-unstable)
 
-The nixtop manifest's bare-name prefix changed from
+The nixnixlinux manifest's bare-name prefix changed from
 `nixpkgs/nixos-unstable` to `nixpkgs/nixpkgs-unstable`. Managed elements
 installed under the old prefix still have
 `originalUrl = flake:nixpkgs/nixos-unstable`, which no longer matches the
@@ -158,7 +158,7 @@ ds sync
 ds list
 ```
 
-From nixtop, only the build is allowed: `ds --host nixnix build`. Switch and
+From nixnixlinux, only the build is allowed: `ds --host nixnix build`. Switch and
 profile commands must run on nixnix (or pass `--force` deliberately).
 
 nixnix's manifest declares 46 packages with `prune = true`, using
@@ -174,8 +174,8 @@ Once the cutover is done, the raw `nixos-rebuild` commands above stay the
 reference, but `ds` wraps the common paths (see [COMMANDS.md](COMMANDS.md)):
 
 ```bash
-ds build      # nixos-rebuild build --flake ~/donnix#nixtop
-ds switch     # nixos-rebuild switch --flake ~/donnix#nixtop --sudo
+ds build      # nixos-rebuild build --flake ~/donnix#nixnixlinux
+ds switch     # nixos-rebuild switch --flake ~/donnix#nixnixlinux --sudo
 ds upgrade    # system lock update, system build, profile update, switch
 ```
 
@@ -192,7 +192,7 @@ ds upgrade    # system lock update, system build, profile update, switch
 - `flatpak list` — Discord still installed.
 - `nix profile list` — user apps still present.
 - `nix profile list --json | jq '.elements | length'` — 37 declared elements on
-  nixtop, 46 on nixnix (plus ad-hoc elements).
+  nixnixlinux, 46 on nixnix (plus ad-hoc elements).
 - `systemctl list-units 'scx*'` — scheduler service running.
 - `nix config show | grep -E 'substituters|trusted-public-keys'` — unom.io and
   the noctalia/umbriel caches are active.
@@ -237,7 +237,7 @@ Caveats:
   system-release packages). Declared bare names are different: `ds` expands
   them with the manifest's `nixpkgs/nixpkgs-unstable` prefix.
 - Local wrappers: `path:/home/don/Projects/kwepaperpicker#quickshell` on
-  nixnix; nixtop's manifest still points into that checkout's `nix/`
+  nixnix; nixnixlinux's manifest still points into that checkout's `nix/`
   subdirectory.
 
 ## Flatpak
@@ -268,7 +268,7 @@ rebuilds never read this file, so the only effect is to stop a bare
 
 ```nix
 { ... }:
-throw "This host is managed by /home/don/donnix. Use: sudo nixos-rebuild switch --flake /home/don/donnix#nixtop"
+throw "This host is managed by /home/don/donnix. Use: sudo nixos-rebuild switch --flake /home/don/donnix#nixnixlinux"
 ```
 
 Keep `hardware-configuration.nix` as-is; the flake has its own identical copy.

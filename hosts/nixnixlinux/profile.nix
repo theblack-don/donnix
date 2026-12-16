@@ -1,4 +1,4 @@
-# Declared user-profile packages for nixtop. Each entry is one normal
+# Declared user-profile packages for nixnixlinux. Each entry is one normal
 # `nix profile` element. Bare names mean "${nixpkgs}#<name>".
 {
   nixpkgs = "nixpkgs/nixpkgs-unstable";
@@ -22,6 +22,8 @@
     "nixd"
     "zoxide"
     "mpv"
+    "goverlay"
+    "mangohud"
     "nix-output-monitor"
     "tuios"
     "herdr-desktop"

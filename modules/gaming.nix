@@ -25,33 +25,77 @@ let
 
       is_running() {
         [ -f "$pidfile" ] || return 1
-        local pid
+        local pid comm
         pid=$(<"$pidfile")
         [[ "$pid" =~ ^[0-9]+$ ]] || return 1
         kill -0 "$pid" 2>/dev/null || return 1
-        [ "$(ps -p "$pid" -o comm= 2>/dev/null || true)" = "gamescope" ]
+        comm=$(ps -p "$pid" -o comm= 2>/dev/null || true)
+        case "$comm" in
+          gamescope|gamescope-wl) return 0 ;;
+        esac
+        return 1
       }
 
-      if is_running; then
-        pid=$(<"$pidfile")
-        timeout 15 ${steamPackage}/bin/steam -shutdown >/dev/null 2>&1 || true
-        for _ in {1..20}; do
-          kill -0 "$pid" 2>/dev/null || break
-          sleep 0.5
-        done
-        if kill -0 "$pid" 2>/dev/null; then
+      stop_session() {
+        if is_running; then
+          local pid
+          pid=$(<"$pidfile")
+          # SIGTERM lets gamescope's reaper tear down Steam children; escalate if it hangs.
           kill -TERM "$pid" 2>/dev/null || true
-          for _ in {1..6}; do
+          for _ in {1..10}; do
             kill -0 "$pid" 2>/dev/null || break
             sleep 0.5
           done
-          kill -KILL "$pid" 2>/dev/null || true
+          if kill -0 "$pid" 2>/dev/null; then
+            kill -KILL "$pid" 2>/dev/null || true
+            for _ in {1..4}; do
+              kill -0 "$pid" 2>/dev/null || break
+              sleep 0.25
+            done
+          fi
         fi
         rm -f "$pidfile"
+      }
+
+      desktop_steam_running() {
+        pgrep -x steam >/dev/null 2>&1
+      }
+
+      stop_desktop_steam() {
+        desktop_steam_running || return 0
+        timeout 10 ${steamPackage}/bin/steam -shutdown >/dev/null 2>&1 || true
+        for _ in {1..20}; do
+          desktop_steam_running || return 0
+          sleep 0.5
+        done
+        pkill -TERM -x steam 2>/dev/null || true
+        for _ in {1..10}; do
+          desktop_steam_running || return 0
+          sleep 0.25
+        done
+        pkill -KILL -x steam 2>/dev/null || true
+        for _ in {1..4}; do
+          desktop_steam_running || return 0
+          sleep 0.25
+        done
+        if desktop_steam_running; then
+          echo "gaming-bigpicture: desktop Steam is still running" >&2
+          return 1
+        fi
+      }
+
+      if [ "''${1:-}" = "--stop" ]; then
+        stop_session
+        exit 0
+      fi
+
+      if is_running; then
+        stop_session
         exit 0
       fi
 
       rm -f "$pidfile"
+      stop_desktop_steam || exit 1
 
       width=1920
       height=1080
@@ -82,6 +126,13 @@ let
         ${pkgs.gamemode}/bin/gamemoderun ${steamPackage}/bin/steam -bigpicture
     '';
   };
+
+  steamos-session-select = pkgs.writeShellApplication {
+    name = "steamos-session-select";
+    text = ''
+      ${gaming-bigpicture}/bin/gaming-bigpicture --stop || true
+    '';
+  };
 in
 {
   programs.steam = {
@@ -97,12 +148,7 @@ in
   programs.gamescope = {
     enable = true;
     capSysNice = true;
-    env = {
-      __NV_PRIME_RENDER_OFFLOAD = "1";
-      __VK_LAYER_NV_optimus = "NVIDIA_only";
-      __GLX_VENDOR_LIBRARY_NAME = "nvidia";
-    };
   };
 
-  environment.systemPackages = [ gaming-bigpicture ];
+  environment.systemPackages = [ gaming-bigpicture steamos-session-select ];
 }

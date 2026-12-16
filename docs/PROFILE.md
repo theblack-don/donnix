@@ -6,7 +6,7 @@ as its **own normal `nix profile` element** (dcli-style), not packed into one
 `buildEnv`. `ds` ("don sync") keeps that set in sync for the current host, and
 `ds update` upgrades it.
 
-- One manifest per host: `hosts/nixtop/profile.nix`,
+- One manifest per host: `hosts/nixnixlinux/profile.nix`,
   `hosts/nixnix/profile.nix`.
 - One declared installable = one profile element, named the way Nix names it.
 - Ad-hoc `nix profile add` elements are separate and are never touched.
@@ -17,7 +17,7 @@ as its **own normal `nix profile` element** (dcli-style), not packed into one
 ## Files
 
 ```text
-hosts/nixtop/profile.nix  declared installables for nixtop
+hosts/nixnixlinux/profile.nix  declared installables for nixnixlinux
 hosts/nixnix/profile.nix  declared installables for nixnix
 scripts/ds                dispatcher: profile and system commands
 scripts/ds_profile.py     profile logic (manifest, state, resolve, add/prune)
@@ -143,10 +143,10 @@ elements and does nothing else.
 ```json
 {
   "version": 2,
-  "host": "nixtop",
+  "host": "nixnixlinux",
   "profilePath": "/home/don/.local/state/nix/profiles/profile",
   "profileGeneration": 94,
-  "manifestPath": "/home/don/donnix/hosts/nixtop/profile.nix",
+  "manifestPath": "/home/don/donnix/hosts/nixnixlinux/profile.nix",
   "updatedAt": "2026-12-13T22:00:00+00:00",
   "managed": {
     "helix": {
@@ -212,7 +212,7 @@ is an extra.
 - `prune = true` (nixnix): managed elements no longer declared are removed, but
   only while their `originalUrl`/`attrPath` still match the state; otherwise
   they are unmanaged and left installed.
-- `prune = false` (nixtop): the mapping is dropped and the element is left
+- `prune = false` (nixnixlinux): the mapping is dropped and the element is left
   installed, reported as `left installed as ad-hoc: <element>`.
 - `--prune` / `--no-prune` override the manifest for one run.
 - If `prune` is on and the manifest declares nothing while managed elements

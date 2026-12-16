@@ -39,7 +39,7 @@ github:linuxgamerlife/lgl-scheduler-manager#default
 github:linuxgamerlife/lgl-luciole#default
 
 # Local project flakes. nixnix uses the repo-root kwepaperpicker flake;
-# nixtop's manifest still points into that checkout's `nix/` subdirectory.
+# nixnixlinux's manifest still points into that checkout's `nix/` subdirectory.
 path:/home/don/Projects/kwepaperpicker#quickshell
 path:/home/don/Projects/kwepaperpicker#kwepaperpicker
 git+file:///home/don/Projects/gyro4u#gyro4u
