@@ -31,9 +31,9 @@ in
   # Use latest kernel.
   boot.kernelPackages = pkgs.linuxPackages_latest;
 
-  # AMD-V needs firmware support; load kvm-amd explicitly (installer omitted it).
+  # Intel VT-x needs firmware support; load kvm-intel explicitly (installer omitted it).
   # uhid backs gyro4u's virtual DualSense.
-  boot.kernelModules = [ "kvm-amd" "uhid" ];
+  boot.kernelModules = [ "kvm-intel" "uhid" ];
 
   # /dev/uinput for virtual gamepad/keyboard/mouse output.
   hardware.uinput.enable = true;
@@ -59,24 +59,8 @@ in
     '')
   ];
 
-  # Hybrid AMD/NVIDIA: RTX 3050 Ti at 0000:01:00.0, Radeon 680M at
-  # 0000:34:00.0. The MUX is currently discrete; switch to Hybrid in BIOS
-  # before expecting dGPU runtime suspend.
+  # Intel CPU + AMD GPU (Radeon at PCI 0000:03:00.0); no NVIDIA.
   hardware.graphics.enable = true;
-  services.xserver.videoDrivers = [ "nvidia" ];
-  hardware.nvidia = {
-    open = true;
-    modesetting.enable = true;
-    powerManagement.enable = true;
-    powerManagement.finegrained = true;
-
-    prime = {
-      offload.enable = true;
-      offload.enableOffloadCmd = true;
-      nvidiaBusId = "PCI:1:0:0"; # 0000:01:00.0
-      amdgpuBusId = "PCI:52:0:0"; # 0000:34:00.0, 0x34 decimal = 52
-    };
-  };
 
   # Steam with Millennium theming, from the pinned unstable nixpkgs.
   programs.steam = {

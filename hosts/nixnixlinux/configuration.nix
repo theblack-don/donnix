@@ -24,20 +24,46 @@
   # AMD-V needs firmware support; load kvm-amd explicitly (installer omitted it).
   boot.kernelModules = [ "kvm-amd" ];
 
-  # AMD-only graphics (Ryzen 7 2700X, Radeon at PCI 0b:00.0); no NVIDIA.
+  # Hybrid AMD/NVIDIA: RTX 3050 Ti at 0000:01:00.0, Radeon 680M at
+  # 0000:34:00.0. The MUX is currently discrete; switch to Hybrid in BIOS
+  # before expecting dGPU runtime suspend.
   hardware.graphics.enable = true;
+  services.xserver.videoDrivers = [ "nvidia" ];
+  hardware.nvidia = {
+    open = true;
+    modesetting.enable = true;
+    powerManagement.enable = true;
+    powerManagement.finegrained = true;
+
+    prime = {
+      offload.enable = true;
+      offload.enableOffloadCmd = true;
+      nvidiaBusId = "PCI:1:0:0"; # 0000:01:00.0
+      amdgpuBusId = "PCI:52:0:0"; # 0000:34:00.0, 0x34 decimal = 52
+    };
+  };
 
   networking.hostName = "nixnixlinux";
 
-  # Punktfunk host for streaming this desktop.
-  services.punktfunk.host = {
-    enable = true;
-    users = [ "don" ];
-    gamestream = true;
-    openFirewall = true;
-    desktopSession = true;
-    settings = { RUST_LOG = "info"; };
+  # USB ethernet sharing: NM "shared" mode runs DHCP/DNS on this link.
+  networking.networkmanager.ensureProfiles.profiles.usbshare = {
+    connection = {
+      id = "USB network share";
+      uuid = "67fc4cf9-f4f6-4bf8-8544-c2e3cf105403";
+      type = "ethernet";
+      "interface-name" = "enp52s0f4u2u1";
+      autoconnect = true;
+    };
+    ipv4.method = "shared";
+    ipv6.method = "link-local";
   };
+
+  # Allow DHCP/DNS to the shared link and forwarding to the internet.
+  networking.firewall.interfaces.enp52s0f4u2u1 = {
+    allowedUDPPorts = [ 53 67 ];
+    allowedTCPPorts = [ 53 ];
+  };
+  boot.kernel.sysctl."net.ipv4.ip_forward" = 1;
 
   time.timeZone = "America/New_York";
 

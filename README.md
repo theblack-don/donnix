@@ -28,7 +28,7 @@ hosts/nixnixlinux/
   packages.txt                historical dcli reference list
   profile.nix                 declared user installables for nixnixlinux (edit, then ds)
 hosts/nixnix/
-  configuration.nix           host entry module (Intel, NVIDIA, Steam, DMS)
+  configuration.nix           host entry module (Intel CPU + AMD GPU, Steam, DMS)
   hardware-configuration.nix  copied from /etc/nixos (do not regenerate)
   packages.nix                environment.systemPackages
   packages.txt                historical dcli reference list

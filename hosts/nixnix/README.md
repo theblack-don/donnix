@@ -8,15 +8,15 @@ most dotfiles remain dcli-managed symlinks, while compositor dotfiles live in
 
 - `hardware-configuration.nix` is copied from
   `/etc/nixos/hardware-configuration.nix`; filesystems and UUIDs are unchanged,
-  and only the CPU microcode was switched from Intel to AMD for nixtop
+  and only the CPU microcode setting was updated for the Intel host
   hardware. Do not regenerate it.
-- AMD CPU: AMD microcode, `boot.kernelModules = [ "kvm-amd" ]`.
+- Intel CPU: Intel microcode, `boot.kernelModules = [ "kvm-intel" ]`.
 - `hardware.uinput.enable = true` for virtual gamepad/keyboard/mouse output.
 
 ## System config
 
-- Hybrid AMD/NVIDIA: RTX 3050 Ti + Radeon 680M, PRIME offload, default
-  pinned NVIDIA driver (open kernel modules, modesetting on).
+- AMD-only graphics: Radeon at PCI 0000:03:00.0, no NVIDIA. The hybrid
+  AMD/NVIDIA PRIME config now lives in `hosts/nixnixlinux/configuration.nix`.
 - Steam with Millennium from `nixpkgs-unstable` (pinned 177d054...).
 - DMS from `github:duxlabs-dev/dux-shell/stable`; installed only,
   `systemd.enable = false` (no autostart).
