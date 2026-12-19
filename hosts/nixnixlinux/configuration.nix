@@ -9,10 +9,15 @@
     ../../modules/kineticwe.nix
     ../../modules/umbriel.nix
     ../../modules/noc-x.nix
-    # Compositors stay disabled here; shared dotfiles use the nixnix layout.
     ../../modules/compositors
     ../../modules/gaming.nix
   ];
+
+  my.compositors = {
+    hyprland.enable = true;
+    niri.enable = true;
+    mango.enable = true;
+  };
 
   # Use the systemd-boot EFI boot loader.
   boot.loader.systemd-boot.enable = true;

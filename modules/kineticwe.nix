@@ -17,6 +17,7 @@ in
     enable = true;
     extraPortals = [ pkgs.kdePackages.xdg-desktop-portal-kde ];
     config.common.default = [ "kde" ];
+    config.kineticwe.default = [ "kwe" ];
   };
 
   # Unset NIX_XDG_DESKTOP_PORTAL_DIR so the profile's kwe.portal is found.

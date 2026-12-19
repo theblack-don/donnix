@@ -22,6 +22,7 @@ in
     hyprland.enable = true;
     niri.enable = true;
     mango.enable = true;
+    monitorLayout = "nixnix";
   };
 
   # Use the systemd-boot EFI boot loader.
