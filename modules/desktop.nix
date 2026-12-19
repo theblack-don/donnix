@@ -19,12 +19,6 @@ in
   # Register Adwaita Sans/Mono with fontconfig (systemPackages alone is not scanned).
   fonts.packages = [ pkgs.adwaita-fonts ];
 
-  # Native Punktfunk client (replaces the Flatpak).
-  services.punktfunk.client = {
-    enable = true;
-    openFirewall = true;
-  };
-
   fonts.fontconfig.enable = true;
 
   services.gnome.gnome-keyring.enable = true;

@@ -50,8 +50,6 @@
   networking.networkmanager.enable = true;
 
   nix.settings.auto-optimise-store = true;
-  nix.settings.substituters = [ "https://nix.unom.io" ];
-  nix.settings.trusted-public-keys = [ "punktfunk-cache-1:yhOJmHxzg6tzXpxSFzlYn6Pc6r0jHprsWqt8MZC654o=" ];
   nix.settings.extra-substituters = [ "https://noctalia.cachix.org" ];
   nix.settings.extra-trusted-public-keys = [
     "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="

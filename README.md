@@ -38,7 +38,7 @@ scripts/ds                    `ds`: sync profile packages, build/switch system, 
 scripts/ds_profile.py         profile logic: manifest, state, resolve, add/prune
 modules/
   base.nix                    fish, appimage, udev, pipewire, NetworkManager, nix settings
-  desktop.nix                 luciole, punktfunk, flatpak, podman, tailscale, scx-loader
+  desktop.nix                 luciole, flatpak, podman, tailscale, scx-loader
   kineticwe.nix               KineticWE sessions + noctalia greeter
   umbriel.nix                 Umbriel compositor + portal routing
   noc-x.nix                   Noc-X package, bspwm session, sxhkd keybinds
@@ -162,8 +162,6 @@ adding.
   [modules/compositors/README.md](modules/compositors/README.md)).
   Back up `~/.config/mango` before the first switch.
 - `/etc/nixos` is untouched for now. Retiring it is a later, separate step.
-- The local `punktfunk` input is dirty-tree aware only with
-  `--override-input punktfunk path:/home/don/Projects/punktfunk`.
 - Flatpak apps (Discord, OBS) are user-scope; manage them with `flatpak --user`.
 
 ## Next

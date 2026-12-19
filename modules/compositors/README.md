@@ -60,8 +60,7 @@ Hyprland and Niri include optional Noctalia color hooks (`noctalia.lua`,
     outputs fall back to `focus-workspace N` / `move-window-to-workspace N`.
 - Window rules: emoji picker floating 678x481; PiP titles floating;
   veadotube-mini floating 641x504 (Hyprland and Mango also target HDMI-A-1
-  workspace/tag 6); Punktfunk opens on DP-1 slot 2 with scrolling
-  width/proportion 1.0; herdr-app scrolls at 1.0; gamescope opens fullscreen.
+  workspace/tag 6); herdr-app scrolls at 1.0; gamescope opens fullscreen.
 - XDG portals:
   - Hyprland: default `hyprland;gtk`, FileChooser `luciole;gtk`.
   - Niri: default `gnome;gtk` (GNOME screencast), FileChooser `luciole;gtk`;
@@ -91,8 +90,8 @@ Hyprland and Niri include optional Noctalia color hooks (`noctalia.lua`,
   workspaces for the card-suit names plus its dynamic tail workspace.
   `open-on-workspace` only accepts named workspaces, so the veadotube-mini rule
   can target HDMI-A-1 but not a dynamic slot 6 by index.
-- **Hyprland** uses dwindle by default, so the Punktfunk/herdr-app
-  `scrolling_width` rules only take effect on scrolling-layout workspaces.
+- **Hyprland** uses dwindle by default, so the herdr-app `scrolling_width`
+  rule only takes effect on scrolling-layout workspaces.
 - **Mango** workspaces are tags numbered 1-9 per monitor; Noctalia shows the
   tag numbers rather than the Umbriel suit names (known Noctalia Mango
   limitation). Minimize maps to `minimized` (scratchpad), pin maps to

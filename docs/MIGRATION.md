@@ -38,15 +38,6 @@ must complete without eval errors.
 - `nix flake lock` may pick up a newer `luciole` (`ref=cachix` moved from
   1.0.0 to 1.1.0 since dcli's last lock). If the build fails, inspect that
   input first.
-- The local `punktfunk` input is a git URL, so **uncommitted** changes in
-  `~/Projects/punktfunk` are ignored. To test a dirty tree:
-
-  ```bash
-  nixos-rebuild build --flake .#nixnixlinux \
-    --override-input punktfunk path:/home/don/Projects/punktfunk
-  ```
-
-  `--override-input` is per-invocation; it does not rewrite `flake.lock`.
 - `nixpkgs-unstable` supplies the scx-loader module/package and the
   Steam/Millennium package. The pinned `outPath` imports are intentional.
 
@@ -55,11 +46,6 @@ must complete without eval errors.
 ```bash
 sudo nixos-rebuild switch --flake /home/don/donnix#nixnixlinux
 ```
-
-If root evaluation of the local `punktfunk` input fails with a git
-"dubious ownership" error, use `nixos-rebuild switch --flake
-/home/don/donnix#nixnixlinux --sudo` (builds as your user, then activates), or add
-the repo to root's `safe.directory`.
 
 Rollback if anything is wrong:
 
@@ -194,8 +180,8 @@ ds upgrade    # system lock update, system build, profile update, switch
 - `nix profile list --json | jq '.elements | length'` — 37 declared elements on
   nixnixlinux, 46 on nixnix (plus ad-hoc elements).
 - `systemctl list-units 'scx*'` — scheduler service running.
-- `nix config show | grep -E 'substituters|trusted-public-keys'` — unom.io and
-  the noctalia/umbriel caches are active.
+- `nix config show | grep -E 'substituters|trusted-public-keys'` — the
+  noctalia/umbriel caches are active.
 - `tailscale status` — logged in.
 - Test a session: KineticWE Dev, luciole, Umbriel; check file pickers.
 

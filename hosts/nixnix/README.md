@@ -21,8 +21,8 @@ most dotfiles remain dcli-managed symlinks, while compositor dotfiles live in
 - DMS from `github:duxlabs-dev/dux-shell/stable`; installed only,
   `systemd.enable = false` (no autostart).
 - Shared modules cover fish, AppImage, ydotool, udev rules, flatpak, luciole,
-  punktfunk client, podman, tailscale, tuned, scx-loader, and the rest of the
-  dcli nixnix system config.
+  podman, tailscale, tuned, scx-loader, and the rest of the dcli nixnix system
+  config.
 - Hyprland, Niri and MangoWM are enabled via `my.compositors.*` (sessions
   share the Umbriel monitors/workspaces/keybinds/Noctalia setup and XDG
   portal routing; see
@@ -34,8 +34,7 @@ most dotfiles remain dcli-managed symlinks, while compositor dotfiles live in
 - `profile.nix` declares 46 packages with `prune = true`, using
   `nixpkgs/nixpkgs-unstable` for bare names.
 - Local checkouts needed: `kwepaperpicker`, `gyro4u`, `umbriel-settings`,
-  `dcli-bootc`, `kwelix`, `kineticwe`, and `firebot-nix` (plus `punktfunk`
-  for the flake input).
+  `dcli-bootc`, `kwelix`, `kineticwe`, and `firebot-nix`.
 - Flatpaks (Discord, OBS) are user-scope and are not declared here.
 
 ## Build and switch
@@ -66,8 +65,6 @@ ds list
   Other dotfiles stay dcli symlinks (`~/.config/dcli/modules/nixnix-dots/`).
   Do not run `dcli sync` or delete `~/.config/dcli`; dcli would rewrite
   `~/.config/dcli/nixos/` and switch from the old module.
-- The flake pins `punktfunk` at `main`; the live dcli config used
-  `feat/host-kineticwe`. Check the client behavior after switching.
 - `packages.txt` is a reference-only record of the dcli list, not synced.
 - One-time profile reconciliation after the prefix change is in
   [../../docs/MIGRATION.md](../../docs/MIGRATION.md#nixnix-cutover).

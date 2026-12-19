@@ -134,13 +134,6 @@ window-rule {
 }
 
 window-rule {
-    match app-id=r#"^(punktfunk(-client)?|io[.]unom[.]punktfunk.*)$"#
-    open-on-output "DP-1"
-    open-on-workspace "♦"
-    default-column-width { proportion 1.0; }
-}
-
-window-rule {
     match app-id=r#"^herdr-app$"#
     default-column-width { proportion 1.0; }
 }

@@ -128,22 +128,6 @@ hl.window_rule({
 })
 
 hl.window_rule({
-    name = "punktfunk",
-    match = { class = "^punktfunk(-client)?$" },
-    monitor = "DP-1",
-    workspace = "2",
-    scrolling_width = 1.0,
-})
-
-hl.window_rule({
-    name = "punktfunk-unom",
-    match = { class = "^io[.]unom[.]punktfunk" },
-    monitor = "DP-1",
-    workspace = "2",
-    scrolling_width = 1.0,
-})
-
-hl.window_rule({
     name = "herdr-app",
     match = { class = "^herdr-app$" },
     scrolling_width = 1.0,
