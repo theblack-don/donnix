@@ -27,7 +27,14 @@
   boot.kernelPackages = pkgs.linuxPackages_latest;
 
   # AMD-V needs firmware support; load kvm-amd explicitly (installer omitted it).
-  boot.kernelModules = [ "kvm-amd" ];
+  # uhid backs gyro4u's virtual DualSense.
+  boot.kernelModules = [ "kvm-amd" "uhid" ];
+
+  # /dev/uhid for gyro4u's virtual DualSense; uaccess grants the active user.
+  services.udev.packages = [
+    (pkgs.writeTextDir "etc/udev/rules.d/70-gyro4u-uhid.rules"
+      "KERNEL==\"uhid\", SUBSYSTEM==\"misc\", MODE=\"0660\", GROUP=\"input\", TAG+=\"uaccess\"\n")
+  ];
 
   # Hybrid AMD/NVIDIA: RTX 3050 Ti at 0000:01:00.0, Radeon 680M at
   # 0000:34:00.0. The MUX is currently discrete; switch to Hybrid in BIOS
